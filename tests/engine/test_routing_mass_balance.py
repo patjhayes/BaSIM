@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from soakhydro.models.common import AEP
 from soakhydro.models.results import HydrographResult
 from soakhydro.hydraulics.routing import route_through_basin
+from soakhydro.hydraulics.basin_geometry import StageStorageGeometry, StageStoragePoint
 
 
 def _synthetic_hydrograph(
@@ -135,3 +138,41 @@ def test_mound_height_bounded_by_depth_to_groundwater():
     ts = _route(hydro)
     # D_gw = surface_level (10) - design_gwl (7) = 3.0 m
     assert all(0.0 <= h <= 3.0 + 1e-6 for h in ts.mound_height_m)
+
+
+def test_irregular_geometry_mass_balance_with_structure():
+    geometry = StageStorageGeometry([
+        StageStoragePoint(10, 5, 0, 5),
+        StageStoragePoint(10.3, 25, 4.5, 30),
+        StageStoragePoint(11, 80, 41.25, 100),
+    ])
+    ts = _route(
+        _synthetic_hydrograph(peak_cms=0.1, n_steps=20),
+        geometry=geometry,
+        hydraulic_structures=[{
+            "type": "weir", "weir_crest_level_m_ahd": 10.5,
+            "weir_length_m": 1.0, "weir_lining": "concrete",
+        }],
+    )
+    for i, inflow in enumerate(ts.cumulative_inflow_m3):
+        balance = (ts.storage_volume_m3[i] + ts.cumulative_infiltration_m3[i]
+                   + ts.cumulative_overflow_m3[i] + ts.cumulative_structure_outflow_m3[i])
+        assert abs(inflow - balance) < 1e-5
+        assert ts.storage_volume_m3[i] >= 0
+
+
+def test_irregular_groundwater_scope_uses_effective_floor():
+    geometry = StageStorageGeometry(
+        [StageStoragePoint(6, 10), StageStoragePoint(10, 10)],
+        effective_floor_m_ahd=8,
+    )
+    ts = _route(_synthetic_hydrograph(n_steps=2), geometry=geometry)
+    assert ts.time_minutes
+    with pytest.raises(ValueError, match="groundwater"):
+        _route(
+            _synthetic_hydrograph(n_steps=2),
+            geometry=StageStorageGeometry(
+                [StageStoragePoint(6, 10), StageStoragePoint(10, 10)],
+                effective_floor_m_ahd=7,
+            ),
+        )

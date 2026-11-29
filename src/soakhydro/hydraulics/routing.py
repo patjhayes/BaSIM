@@ -6,6 +6,7 @@ import math
 from typing import Any, Optional, Sequence
 
 from .gah_3d_engine import GAH3D_Basin
+from .basin_geometry import StageStorageGeometry
 from .structures import build_structure, compute_structure_outflows
 from ..models.results import HydrographResult, SoakwellTimeSeries
 
@@ -85,6 +86,7 @@ def route_through_basin(
     clogged_thickness_m: Optional[float],
     basin_side_infil_enabled: bool = True,
     hydraulic_structures: Optional[Sequence[Any]] = None,
+    geometry: Optional[StageStorageGeometry] = None,
 ) -> SoakwellTimeSeries:
     dt_s = hydrograph.timestep_minutes * 60.0
     storm_steps = len(hydrograph.discharge_cms)
@@ -99,6 +101,12 @@ def route_through_basin(
         side_slope_ratio=side_slope_ratio,
         depth_m=max_depth_m,
     )
+    if geometry is not None:
+        max_storage_m3 = geometry.max_storage_m3
+        base_length_m = geometry.length_m
+        base_width_m = geometry.width_m
+        max_depth_m = geometry.max_depth_m
+        surface_level_m_ahd = geometry.invert_m_ahd
 
     vertical_k_m_per_s = vertical_k_mm_per_hr / 1000.0 / 3600.0
     adjusted_vertical_k_m_per_s = vertical_k_m_per_s * soil_moderation_factor
@@ -115,7 +123,10 @@ def route_through_basin(
         else None
     )
 
-    depth_to_groundwater_m = max(0.0, surface_level_m_ahd - design_gwl_m_ahd)
+    floor_level = geometry.effective_floor_m_ahd if geometry is not None else surface_level_m_ahd
+    if design_gwl_m_ahd >= floor_level:
+        raise ValueError("Design groundwater level must be below the effective basin floor.")
+    depth_to_groundwater_m = max(0.0, floor_level - design_gwl_m_ahd)
     aquifer_thickness_m = max(0.1, design_gwl_m_ahd - base_aquifer_level_m_ahd)
     engine = GAH3D_Basin(
         Ks=adjusted_vertical_k_m_per_s,
@@ -129,7 +140,7 @@ def route_through_basin(
         k_cl=clog_k_m_per_s,
         l_cl=clogged_thickness_m if use_clogged_layer else None,
         slope=side_slope_ratio,
-        enable_batters=basin_side_infil_enabled,
+        enable_batters=basin_side_infil_enabled if geometry is None else False,
         theta_deficit=max(initial_moisture_deficit, 1e-3),
     )
 
@@ -165,7 +176,7 @@ def route_through_basin(
         inflow_rate = hydrograph.discharge_cms[step] if step < storm_steps else 0.0
         inflow_volume = inflow_rate * dt_s
 
-        depth_before = basin_depth_m_from_storage(
+        depth_before = geometry.depth(stored) if geometry is not None else basin_depth_m_from_storage(
             storage_m3=stored,
             base_length_m=base_length_m,
             base_width_m=base_width_m,
@@ -176,13 +187,18 @@ def route_through_basin(
         base_area = base_length_m * base_width_m
         available = stored + inflow_volume
         available_depth = available / base_area if base_area > 0 else 0.0
-        infiltration_flux = engine.step(dt_s, depth_before, available_depth)
+        if geometry is None:
+            infiltration_flux = engine.step(dt_s, depth_before, available_depth)
+        else:
+            area = (geometry.wetted_area(depth_before) if basin_side_infil_enabled
+                    else geometry.plan_area(depth_before))
+            infiltration_flux = engine.step(dt_s, depth_before, available_depth, area)
         infiltration_volume = infiltration_flux * base_area * dt_s
         stored = available - infiltration_volume
 
         structure_outflow_volume = 0.0
         if structures:
-            depth_after_infiltration = basin_depth_m_from_storage(
+            depth_after_infiltration = geometry.depth(stored) if geometry is not None else basin_depth_m_from_storage(
                 storage_m3=stored,
                 base_length_m=base_length_m,
                 base_width_m=base_width_m,
@@ -201,7 +217,7 @@ def route_through_basin(
         is_spilling = stored > max_storage_m3
         cumulative_inflow += inflow_volume
         cumulative_infiltration += infiltration_volume
-        depth_after = basin_depth_m_from_storage(
+        depth_after = geometry.depth(stored) if geometry is not None else basin_depth_m_from_storage(
             storage_m3=stored,
             base_length_m=base_length_m,
             base_width_m=base_width_m,
@@ -237,6 +253,12 @@ def route_through_basin(
         f"GAH-3D routing with batters={side_slope_ratio}H:1V "
         f"and GWD={depth_to_groundwater_m}m."
     )
+    if geometry is not None:
+        reason = (
+            f"GAH-3D routing with a stage-storage table, equivalent rectangle "
+            f"{geometry.length_m:.2f} x {geometry.width_m:.2f} m, "
+            f"and GWD={depth_to_groundwater_m:.2f} m."
+        )
     if (
         use_clogged_layer
         and clogged_k_m_per_day is not None

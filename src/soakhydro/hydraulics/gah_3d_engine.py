@@ -192,7 +192,8 @@ class GAH3D_Basin:
         f_potential_base = f_potential * (L_eff * W_eff) / (self.L * self.W)
         return f_potential_base
 
-    def step(self, dt, current_ponding_depth, available_water_depth=None):
+    def step(self, dt, current_ponding_depth, available_water_depth=None,
+             surface_area_m2=None):
         """
         Advance the simulation by one time step.
 
@@ -209,6 +210,9 @@ class GAH3D_Basin:
         available_water_depth : Total water depth available to infiltrate this
             step (m) = ponded depth + inflow depth (q_in*dt/area). If None,
             self-limits to the ponded depth h only (constant-ponding tests).
+        surface_area_m2 : Optional infiltrating area for a fixed equivalent
+            rectangle. The potential flux is scaled to its reference area
+            before applying the available-water and mound limits.
 
         Returns:
         f_actual_base : Actual infiltration flux (m/s) per unit BASE area,
@@ -262,6 +266,9 @@ class GAH3D_Basin:
             else:
                 f_clogged = self.k_cl * (h + self.l_cl) / self.l_cl
             f_potential = min(f_potential, f_clogged)
+
+        if surface_area_m2 is not None:
+            f_potential *= surface_area_m2 / (self.L * self.W)
 
         # ---- 1b. Available-water limit (phase 4: f = min(fp, avail_water)) ---
         # Cap the potential to the water actually on the surface this step.
