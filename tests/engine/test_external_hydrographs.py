@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from pydantic import ValidationError
+from src.api.schemas import CloggingAnalysisRequest, DesignAnalysisRequest
 from soakhydro.application.clogging import run_clogging_analysis
 from soakhydro.application.design import run_design_analysis
 from soakhydro.external_hydrographs import (
@@ -144,3 +146,56 @@ def test_external_clogging_preserves_controlling_event_provenance():
 
     assert len(result["timeline"]) == 2
     assert result["timeline"][0]["source_filename"] == "large_001h.csv"
+
+
+def _stage_storage():
+    return {
+        "geometry_mode": "stage_storage",
+        "stage_storage": [
+            {"elevation_m_ahd": 10, "area_m2": 10},
+            {"elevation_m_ahd": 11, "area_m2": 20},
+            {"elevation_m_ahd": 12, "area_m2": 30},
+        ],
+        "aspect_ratio": 2,
+    }
+
+
+def test_stage_storage_api_to_design_and_maintenance():
+    payload = {
+        **_basin_inputs(), **_stage_storage(),
+        "basin_base_length_m": None, "basin_base_width_m": None,
+        "basin_side_slope_ratio": None, "basin_max_depth_m": None,
+        "design_drain_time_hours": 72,
+        "external_hydrographs": _external_hydrographs(),
+    }
+    contract = DesignAnalysisRequest.model_validate(payload)
+    result = run_design_analysis(contract.model_dump())
+    geometry = result["basin_geometry"]
+    assert geometry["stage_storage"][-1]["volume_m3"] == 40
+    assert geometry["effective_floor_m_ahd"] == pytest.approx(10.25)
+    assert geometry["base_length_m"] * geometry["base_width_m"] == pytest.approx(20)
+    assert result["model_runs"][0]["depth_summary"]["spilled"]
+
+    maintenance = CloggingAnalysisRequest.model_validate({
+        **payload, "latitude": -31.95, "longitude": 115.86, "catchments": [],
+        "design_aep_percent": 5, "critical_duration_minutes": 60,
+        "critical_pattern_rank": 1, "clogging_years": 1,
+        "final_k_cl_m_per_day": 0.1, "final_l_cl_m": 0.1,
+    })
+    maintenance_result = run_clogging_analysis(maintenance.model_dump())
+    assert (maintenance_result["timeline"][0]["depth_summary"]
+            == result["model_runs"][0]["depth_summary"])
+
+
+@pytest.mark.parametrize("change", [
+    {"design_gwl_m_ahd": 10.25},
+    {"stage_storage": [{"elevation_m_ahd": 10, "area_m2": 10}]},
+    {"stage_storage": [
+        {"elevation_m_ahd": 10, "area_m2": 10},
+        {"elevation_m_ahd": 9, "area_m2": 20},
+    ]},
+    {"aspect_ratio": 0},
+])
+def test_invalid_stage_storage_rejected_by_api_contract(change):
+    with pytest.raises(ValidationError):
+        DesignAnalysisRequest.model_validate({**_stage_storage(), **change})

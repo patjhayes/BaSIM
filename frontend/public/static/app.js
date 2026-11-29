@@ -98,6 +98,144 @@
       return "Basin";
     }
 
+    function addStageRow(values = ["", "", ""], refresh = true) {
+      const tr = document.createElement("tr");
+      values.forEach((value, index) => {
+        const td = document.createElement("td");
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = "any";
+        input.value = value;
+        input.setAttribute("aria-label", ["Elevation (m AHD)", "Area (m²)", "Volume (m³)"][index]);
+        input.addEventListener("input", refreshStagePreview);
+        td.appendChild(input);
+        tr.appendChild(td);
+      });
+      const td = document.createElement("td");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "Remove row");
+      remove.addEventListener("click", () => { tr.remove(); refreshStagePreview(); });
+      td.appendChild(remove);
+      tr.appendChild(td);
+      document.getElementById("stage-storage-rows").appendChild(tr);
+      if (refresh) refreshStagePreview();
+    }
+
+    function stageGeometryFromInputs() {
+      const ratio = Number(document.getElementById("inp-aspect-ratio").value);
+      if (!Number.isFinite(ratio) || ratio <= 0) throw new Error("Aspect ratio must be positive.");
+      const rows = Array.from(document.querySelectorAll("#stage-storage-rows tr")).map((tr, i) => {
+        const values = Array.from(tr.querySelectorAll("input")).map(input => input.value.trim());
+        if (!values[0] || !values[1]) throw new Error(`Row ${i + 1} needs an elevation and area.`);
+        const row = { elevation_m_ahd: Number(values[0]), area_m2: Number(values[1]),
+                      volume_m3: values[2] === "" ? null : Number(values[2]) };
+        if (![row.elevation_m_ahd, row.area_m2, row.volume_m3 ?? 0].every(Number.isFinite))
+          throw new Error(`Row ${i + 1} contains an invalid number.`);
+        return row;
+      });
+      if (rows.length < 2 || rows.length > 1000) throw new Error("Enter between 2 and 1000 rows.");
+      const completedVolumes = [];
+      const completed = rows.map((row, i) => {
+        const previous = i ? rows[i - 1] : null;
+        if (row.area_m2 < 0 || (previous && (row.elevation_m_ahd <= previous.elevation_m_ahd || row.area_m2 < previous.area_m2)))
+          throw new Error("Elevations must increase and areas must be nonnegative and nondecreasing.");
+        const volume = row.volume_m3 === null
+          ? (i ? completedVolumes[i - 1] + (previous.area_m2 + row.area_m2) * (row.elevation_m_ahd - previous.elevation_m_ahd) / 2 : 0)
+          : row.volume_m3;
+        if ((i === 0 && volume !== 0) || (i > 0 && volume <= completedVolumes[i - 1]))
+          throw new Error("Storage must start at zero and increase strictly.");
+        completedVolumes.push(volume);
+        return { ...row, volume_m3: volume };
+      });
+      if (completed.at(-1).area_m2 <= 0) throw new Error("Crest area must be positive.");
+      const invert = completed[0].elevation_m_ahd;
+      const crest = completed.at(-1).elevation_m_ahd;
+      const mid = (invert + crest) / 2;
+      const upper = completed.findIndex(row => row.elevation_m_ahd >= mid);
+      const a = completed[upper - 1], b = completed[upper];
+      const fraction = (mid - a.elevation_m_ahd) / (b.elevation_m_ahd - a.elevation_m_ahd);
+      const area = a.area_m2 + fraction * (b.area_m2 - a.area_m2);
+      const volume = a.volume_m3 + fraction * (b.volume_m3 - a.volume_m3);
+      if (area <= 0) throw new Error("Representative area must be positive.");
+      const effectiveFloor = mid - volume / area;
+      if (effectiveFloor < invert || effectiveFloor > crest)
+        throw new Error("The table implies an invalid effective floor. Check its volumes.");
+      return { rows, completed, ratio, invert, crest, effectiveFloor,
+        length: Math.sqrt(area * ratio), width: Math.sqrt(area / ratio) };
+    }
+
+    window.getStageGeometry = stageGeometryFromInputs;
+
+    function refreshStagePreview() {
+      const error = document.getElementById("stage-storage-error");
+      if (!error) return;
+      try {
+        const geometry = stageGeometryFromInputs();
+        error.textContent = "";
+        document.getElementById("stage-invert-note").textContent =
+          `Table invert: ${geometry.invert.toFixed(2)} m AHD`;
+      } catch (e) {
+        error.textContent = e.message;
+      }
+      if (typeof updateSceneFromInputs === "function") updateSceneFromInputs();
+    }
+
+    function setGeometryMode(mode) {
+      document.getElementById("inp-geometry-mode").value = mode;
+      changeGeometryMode();
+    }
+
+    function changeGeometryMode() {
+      const stage = document.getElementById("inp-geometry-mode").value === "stage_storage";
+      document.getElementById("trapezoidal-geometry").style.display = stage ? "none" : "";
+      document.getElementById("trapezoidal-slope").style.display = stage ? "none" : "";
+      document.getElementById("stage-storage-geometry").style.display = stage ? "" : "none";
+      document.getElementById("stage-invert-note").style.display = stage ? "" : "none";
+      document.getElementById("inp-surface-lvl").style.display = stage ? "none" : "";
+      refreshStagePreview();
+    }
+
+    function importStageCsv() {
+      try {
+        const lines = document.getElementById("stage-csv").value.trim().split(/\r?\n/);
+        if (/elevation/i.test(lines[0])) lines.shift();
+        if (lines.length < 2 || lines.length > 1000) throw new Error("CSV must contain 2 to 1000 data rows.");
+        const rows = lines.map((line, i) => {
+          const columns = line.split(",").map(value => value.trim());
+          if (columns.length < 2 || columns.length > 3 || !columns[0] || !columns[1] ||
+              columns.some(value => value !== "" && !Number.isFinite(Number(value))))
+            throw new Error(`Invalid CSV row ${i + 1}; expected elevation, area, optional volume.`);
+          return [columns[0], columns[1], columns[2] || ""];
+        });
+        document.getElementById("stage-storage-rows").replaceChildren();
+        rows.forEach(row => addStageRow(row, false));
+        refreshStagePreview();
+      } catch (e) {
+        document.getElementById("stage-storage-error").textContent = e.message;
+      }
+    }
+
+    async function uploadStageCsv(input) {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 1024 * 1024) throw new Error("CSV exceeds the 1 MB limit.");
+        document.getElementById("stage-csv").value = await file.text();
+        importStageCsv();
+      } catch (e) {
+        document.getElementById("stage-storage-error").textContent = e.message;
+      } finally {
+        input.value = "";
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      addStageRow(["10", "10", "0"]);
+      addStageRow(["11", "20", ""]);
+      addStageRow(["12", "30", ""]);
+    });
     // ── Hydraulic structures management ────────────────────────────────
     // The structures are stored in a global array; each is a plain object
     // matching the HydraulicStructureIn schema. The 3D scene reads them via
@@ -114,8 +252,13 @@
     function addStructure() {
       const typeSelect = document.getElementById("inp-structure-type");
       const type = typeSelect.value;
-      const invertAHD = parseFloat(document.getElementById("inp-surface-lvl").value) || 10.0;
-      const maxDepth = parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
+      let geometry = null;
+      if (document.getElementById("inp-geometry-mode").value === "stage_storage") {
+        try { geometry = stageGeometryFromInputs(); }
+        catch (e) { alert(e.message); return; }
+      }
+      const invertAHD = geometry ? geometry.invert : (parseFloat(document.getElementById("inp-surface-lvl").value) || 10.0);
+      const maxDepth = geometry ? geometry.crest - geometry.invert : (parseFloat(document.getElementById("inp-basin-depth").value) || 1.2);
       const surfaceAHD = invertAHD + maxDepth;
 
       let struct = { type: type, name: type.charAt(0).toUpperCase() + type.slice(1) + " " + (basimStructures.length + 1) };
@@ -784,6 +927,17 @@ async function runSimulation() {
     return;
   }
 
+  let stageGeometry = null;
+  if (document.getElementById("inp-geometry-mode").value === "stage_storage") {
+    try {
+      stageGeometry = stageGeometryFromInputs();
+      if (Number(document.getElementById("inp-design-gwl").value) >= stageGeometry.effectiveFloor)
+        throw new Error("Design groundwater level must be below the effective basin floor.");
+    } catch (e) {
+      alert(e.message);
+      return;
+    }
+  }
   const btn = document.getElementById("btn-run");
   btn.disabled = true;
 
@@ -843,6 +997,16 @@ async function runSimulation() {
     climate_scenario: climate.scenario,
     climate_epoch: climate.epoch,
   };
+  if (stageGeometry) {
+    body.geometry_mode = "stage_storage";
+    body.stage_storage = stageGeometry.rows;
+    body.aspect_ratio = stageGeometry.ratio;
+    body.surface_level_m_ahd = stageGeometry.invert;
+    body.basin_base_length_m = null;
+    body.basin_base_width_m = null;
+    body.basin_side_slope_ratio = null;
+    body.basin_max_depth_m = null;
+  }
 
   // Keep the exact design request so the clogging assessment can reuse it
   // (year 0 must reproduce this unclogged run exactly).
@@ -1191,7 +1355,7 @@ let cloggingSelectedYearRow = null;
 function computeMedianDepthByDuration(data) {
     const out = { durations: [], medians: [], allowable: 0 };
     if (!data || !data.basin_routing_depths) return out;
-    out.allowable = parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
+    out.allowable = simulationData?.basin_geometry?.max_depth_m || parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
     const durations = Object.keys(data.basin_routing_depths).map(Number).sort((a, b) => a - b);
     durations.forEach((dur) => {
         const byPattern = data.basin_routing_depths[dur];
@@ -1313,7 +1477,7 @@ function renderResultsDashboard() {
     const cumInfilByPattern = simulationData.basin_routing_cum_infil ? simulationData.basin_routing_cum_infil[dur] : null;
 
     // Allowable Depth
-    const allowableDepth = parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
+    const allowableDepth = simulationData?.basin_geometry?.max_depth_m || parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
 
     // Find median peak depth
     let peakDepths = [];
@@ -1559,6 +1723,9 @@ async function runCloggingAnalysis() {
         basin_base_width_m: lastSimRequest.basin_base_width_m,
         basin_side_slope_ratio: lastSimRequest.basin_side_slope_ratio,
         basin_max_depth_m: lastSimRequest.basin_max_depth_m,
+        geometry_mode: lastSimRequest.geometry_mode || "trapezoidal",
+        stage_storage: lastSimRequest.stage_storage || [],
+        aspect_ratio: lastSimRequest.aspect_ratio || 1.5,
         initial_moisture_deficit: lastSimRequest.initial_moisture_deficit,
         capillary_suction_head_m: lastSimRequest.capillary_suction_head_m,
         specific_yield: lastSimRequest.specific_yield,
@@ -1909,7 +2076,7 @@ function _pondedDepthImage(data, dur, title) {
     const times = data.basin_routing_times[dur];
     const depthsByPattern = data.basin_routing_depths[dur];
     if (!depthsByPattern) return null;
-    const allowable = parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
+    const allowable = data?.basin_geometry?.max_depth_m || parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
 
     let peaks = [], peakMap = {};
     for (const [rank, depths] of Object.entries(depthsByPattern)) {
@@ -2133,6 +2300,8 @@ function generateReport() {
     const gwl = document.getElementById("inp-design-gwl").value;
     const baseAq = document.getElementById("inp-base-aquifer-lvl").value;
     const depthToGw = (parseFloat(invertLvl) - parseFloat(gwl));
+    const stageGeometry = simulationData.basin_geometry?.geometry_mode === "stage_storage"
+        ? simulationData.basin_geometry : null;
     const ccLabel = simulationData.climate_scenario_label || "Historical";
     const scenarioName = simulationData.scenario_name || "Scenario 1";
     const projectCode = document.getElementById("inp-project-code").value.trim() || "Not specified";
@@ -2186,19 +2355,43 @@ function generateReport() {
     // ── 4. Groundwater ──
     heading("4. Groundwater");
     kv("Specific yield (Sy)", sy);
-    kv("Basin invert level", `${invertLvl} m AHD`);
+    kv("Basin invert level", `${stageGeometry ? stageGeometry.invert_m_ahd : invertLvl} m AHD`);
     kv("Design groundwater level", `${gwl} m AHD`);
     kv("Base aquifer level", `${baseAq} m AHD`);
-    kv("Depth to groundwater", `${isNaN(depthToGw) ? "-" : depthToGw.toFixed(2)} m below invert`);
+    if (stageGeometry) {
+        kv("Effective floor (Zeff)", `${stageGeometry.effective_floor_m_ahd.toFixed(2)} m AHD`);
+        kv("Groundwater clearance", `${(stageGeometry.effective_floor_m_ahd - Number(gwl)).toFixed(2)} m below Zeff`);
+    } else {
+        kv("Depth to groundwater", `${isNaN(depthToGw) ? "-" : depthToGw.toFixed(2)} m below invert`);
+    }
 
     // ── 5. Geometry: cross-section + plan ──
     heading("5. Basin Geometry - Section & Plan");
-    kv("Base length x width", `${bl} m x ${bw} m`);
-    kv("Side slope", `1 : ${bs}`);
-    kv("Maximum depth", `${bd} m`);
+    if (stageGeometry) {
+        kv("Geometry mode", "Stage-storage table");
+        kv("Equivalent Hantush L x W", `${stageGeometry.base_length_m.toFixed(2)} m x ${stageGeometry.base_width_m.toFixed(2)} m`);
+        kv("Aspect ratio", stageGeometry.aspect_ratio);
+        kv("Crest elevation", `${stageGeometry.crest_m_ahd.toFixed(2)} m AHD`);
+        kv("Maximum depth", `${stageGeometry.max_depth_m.toFixed(2)} m`);
+        kv("Maximum storage", `${stageGeometry.max_storage_m3.toFixed(2)} m³`);
+    } else {
+        kv("Base length x width", `${bl} m x ${bw} m`);
+        kv("Side slope", `1 : ${bs}`);
+        kv("Maximum depth", `${bd} m`);
+    }
     y += 4;
-    image(_canvasImage("section-canvas"), "Cross-section (long axis). Water level & mound shown at critical event.", contentW);
-    image(_canvasImage("plan-canvas"), "Plan (top-down): base footprint, top-of-batter outline & structures.", contentW * 0.7);
+    image(_canvasImage("section-canvas"), stageGeometry
+        ? "Equivalent section (schematic); peak ponded and mound levels shown."
+        : "Cross-section (long axis). Water level & mound shown at critical event.", contentW);
+    image(_canvasImage("plan-canvas"), stageGeometry
+        ? "Stage-area and stage-storage curves; each horizontal axis spans its own maximum."
+        : "Plan (top-down): base footprint, top-of-batter outline & structures.", contentW * 0.7);
+    if (stageGeometry) {
+        table(["Elevation (m AHD)", "Area (m²)", "Volume (m³)"],
+            stageGeometry.stage_storage.map(row => [
+                row.elevation_m_ahd.toFixed(3), row.area_m2.toFixed(3), row.volume_m3.toFixed(3),
+            ]));
+    }
 
     // ── 6. Results ──
     doc.addPage(); y = margin;

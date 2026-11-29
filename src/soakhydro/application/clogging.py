@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from .common import (
     CatchmentInput,
@@ -13,6 +13,7 @@ from .common import (
     summarise_timeseries,
     timeseries_to_dict,
 )
+from .geometry import BasinGeometryRequest
 from ..external_hydrographs import hydrograph_result_from_external
 from ..config import DEFAULT_DURATIONS_MIN
 from ..hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
@@ -23,7 +24,7 @@ from ..pipeline import DataRepository, run_full_pipeline
 ProgressCallback = Callable[[dict[str, Any]], None]
 
 
-class CloggingRequest(BaseModel):
+class CloggingRequest(BasinGeometryRequest):
     project_name: Optional[str] = None
     scenario_name: Optional[str] = None
     latitude: float
@@ -32,18 +33,12 @@ class CloggingRequest(BaseModel):
     design_aep_percent: float
     critical_duration_minutes: int
     critical_pattern_rank: int
-    basin_base_length_m: float
-    basin_base_width_m: float
-    basin_side_slope_ratio: float
-    basin_max_depth_m: float
     initial_moisture_deficit: float
     capillary_suction_head_m: float
     specific_yield: float
     vertical_k_mm_per_hr: float
     horizontal_k_mm_per_hr: Optional[float] = None
     soil_moderation_factor: float = Field(0.5, gt=0)
-    surface_level_m_ahd: float = 10.0
-    design_gwl_m_ahd: float = 7.0
     base_aquifer_level_m_ahd: float = 0.0
     basin_side_infil_enabled: bool = True
     clogging_years: int
@@ -58,6 +53,12 @@ class CloggingRequest(BaseModel):
 def prepare_clogging_analysis(
     request: CloggingRequest, progress: Optional[ProgressCallback] = None
 ) -> dict[str, Any]:
+    geometry = request.stage_geometry()
+    length, width, slope, depth = request.routing_dimensions()
+    max_capacity = (
+        geometry.max_storage_m3 if geometry is not None else
+        basin_storage_m3_at_depth(length, width, slope, depth)
+    )
     if request.external_hydrographs:
         return {
             "external_hydrographs": [
@@ -67,12 +68,7 @@ def prepare_clogging_analysis(
             "initial_k": request.vertical_k_mm_per_hr / 1000.0 / 3600.0 * 86400.0,
             "initial_l": 0.001,
             "num_years": max(1, request.clogging_years),
-            "max_capacity": basin_storage_m3_at_depth(
-                base_length_m=request.basin_base_length_m,
-                base_width_m=request.basin_base_width_m,
-                side_slope_ratio=request.basin_side_slope_ratio,
-                depth_m=request.basin_max_depth_m,
-            ),
+            "max_capacity": max_capacity,
         }
     design_aep = AEP.from_percent(request.design_aep_percent)
     project = Project(
@@ -104,12 +100,7 @@ def prepare_clogging_analysis(
         "initial_k": request.vertical_k_mm_per_hr / 1000.0 / 3600.0 * 86400.0,
         "initial_l": 0.001,
         "num_years": max(1, request.clogging_years),
-        "max_capacity": basin_storage_m3_at_depth(
-            base_length_m=request.basin_base_length_m,
-            base_width_m=request.basin_base_width_m,
-            side_slope_ratio=request.basin_side_slope_ratio,
-            depth_m=request.basin_max_depth_m,
-        ),
+        "max_capacity": max_capacity,
     }
 
 
@@ -119,6 +110,8 @@ def route_clogging_year(
     year: int,
     fraction: float,
 ) -> dict[str, Any]:
+    length, width, slope, depth = request.routing_dimensions()
+    geometry = request.stage_geometry()
     initial_k = setup["initial_k"]
     initial_l = setup["initial_l"]
     if initial_k > 0 and request.final_k_cl_m_per_day > 0:
@@ -142,10 +135,10 @@ def route_clogging_year(
             continue
         timeseries = route_through_basin(
             hydrograph=hydrograph,
-            base_length_m=request.basin_base_length_m,
-            base_width_m=request.basin_base_width_m,
-            side_slope_ratio=request.basin_side_slope_ratio,
-            max_depth_m=request.basin_max_depth_m,
+            base_length_m=length,
+            base_width_m=width,
+            side_slope_ratio=slope,
+            max_depth_m=depth,
             vertical_k_mm_per_hr=request.vertical_k_mm_per_hr,
             horizontal_k_mm_per_hr=request.horizontal_k_mm_per_hr,
             design_drain_time_hours=72.0,
@@ -161,6 +154,7 @@ def route_clogging_year(
             clogged_thickness_m=current_l,
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=None,
+            geometry=geometry,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -230,13 +224,15 @@ def _route_external_clogging_year(
     fraction: float,
 ) -> dict[str, Any]:
     routed = []
+    length, width, slope, depth = request.routing_dimensions()
+    geometry = request.stage_geometry()
     for external, hydrograph in setup["external_hydrographs"]:
         timeseries = route_through_basin(
             hydrograph=hydrograph,
-            base_length_m=request.basin_base_length_m,
-            base_width_m=request.basin_base_width_m,
-            side_slope_ratio=request.basin_side_slope_ratio,
-            max_depth_m=request.basin_max_depth_m,
+            base_length_m=length,
+            base_width_m=width,
+            side_slope_ratio=slope,
+            max_depth_m=depth,
             vertical_k_mm_per_hr=request.vertical_k_mm_per_hr,
             horizontal_k_mm_per_hr=request.horizontal_k_mm_per_hr,
             design_drain_time_hours=72.0,
@@ -252,6 +248,7 @@ def _route_external_clogging_year(
             clogged_thickness_m=current_l,
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=None,
+            geometry=geometry,
         )
         routed.append((external, hydrograph, timeseries))
 

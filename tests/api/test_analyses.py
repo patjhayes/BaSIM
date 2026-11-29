@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 from src.api.routes import analyses
 
@@ -174,3 +175,34 @@ def test_enqueue_failure_marks_failed_and_refunds(monkeypatch) -> None:
         "user-3",
         store.created["job_id"],
     )
+
+
+def test_stage_storage_submission_validates_before_dispatch(monkeypatch):
+    app = FastAPI()
+    app.include_router(analyses.router)
+    store = SubmissionStore()
+    app.dependency_overrides[analyses.require_current_eula] = lambda: {
+        "id": "test-user", "email": "engineer@agency.gov.au"
+    }
+    app.dependency_overrides[analyses.job_store_dependency] = lambda: store
+    dispatch = Mock()
+    monkeypatch.setattr(analyses.celery_app, "send_task", dispatch)
+    payload = {
+        "geometry_mode": "stage_storage",
+        "stage_storage": [
+            {"elevation_m_ahd": 10, "area_m2": 10},
+            {"elevation_m_ahd": 11, "area_m2": 20},
+            {"elevation_m_ahd": 12, "area_m2": 30},
+        ],
+        "design_gwl_m_ahd": 7,
+    }
+    with TestClient(app) as client:
+        rejected = client.post("/api/analyses/design", json={**payload, "design_gwl_m_ahd": 10.25})
+        assert rejected.status_code == 422
+        assert store.created is None
+        dispatch.assert_not_called()
+        accepted = client.post("/api/analyses/design", json=payload)
+        assert accepted.status_code == 202
+    assert store.created["payload"]["geometry_mode"] == "stage_storage"
+    assert store.created["payload"]["stage_storage"][1]["volume_m3"] is None
+    dispatch.assert_called_once()

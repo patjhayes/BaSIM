@@ -121,6 +121,10 @@ function _drawSection() {
   const canvas = document.getElementById("section-canvas");
   if (!canvas) return;
   const { ctx, w, h } = _setupCanvas(canvas, 320);
+  if (document.getElementById("inp-geometry-mode")?.value === "stage_storage") {
+    _drawStagePreview(ctx, w, h, false);
+    return;
+  }
   const g = _readGeometry();
 
   // World extents: include base aquifer up to just above the ground surface.
@@ -362,6 +366,10 @@ function _drawPlan() {
   const canvas = document.getElementById("plan-canvas");
   if (!canvas) return;
   const { ctx, w, h } = _setupCanvas(canvas, 320);
+  if (document.getElementById("inp-geometry-mode")?.value === "stage_storage") {
+    _drawStagePreview(ctx, w, h, true);
+    return;
+  }
   const g = _readGeometry();
 
   const halfTopL = g.topLength / 2;
@@ -394,6 +402,84 @@ function _drawPlan() {
     ctx.fillRect(T.x(-wl / 2), T.y(ww / 2), wl * T.sx, ww * T.sy);
   }
 
+  _drawPlanOutline(ctx, w, g, T, halfTopL, halfTopW, pad);
+}
+
+function _drawStagePreview(ctx, w, h, curves) {
+    ctx.fillStyle = SEC_SKY;
+    ctx.fillRect(0, 0, w, h);
+    let g;
+    try {
+      g = window.getStageGeometry();
+    } catch (e) {
+      ctx.fillStyle = SEC_INK;
+      ctx.font = "12px sans-serif";
+      ctx.fillText("Enter a valid stage-storage table to preview.", 12, 30);
+      return;
+    }
+    ctx.font = "600 11px sans-serif";
+    ctx.fillStyle = SEC_INK;
+    ctx.fillText(curves ? "Stage-area and stage-storage" : "Equivalent section (schematic)", 12, 16);
+    if (curves) {
+      const left = 60, right = w - 24, top = 38, bottom = h - 55;
+      const x = value => left + value * (right - left);
+      const y = z => bottom - (z - g.invert) / (g.crest - g.invert) * (bottom - top);
+      ctx.strokeStyle = SEC_INK;
+      ctx.beginPath(); ctx.moveTo(left, top); ctx.lineTo(left, bottom); ctx.lineTo(right, bottom); ctx.stroke();
+      const maxArea = g.completed[g.completed.length - 1].area_m2;
+      const maxVolume = g.completed[g.completed.length - 1].volume_m3;
+      [[ "area_m2", maxArea, "#2563eb" ], [ "volume_m3", maxVolume, "#b45309" ]].forEach(([key, max, color]) => {
+        ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+        g.completed.forEach((row, i) => {
+          const px = x(row[key] / max), py = y(row.elevation_m_ahd);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      });
+      ctx.font = "10px sans-serif"; ctx.fillStyle = SEC_INK;
+      ctx.fillText(`${g.crest.toFixed(2)} m AHD`, 4, top);
+      ctx.fillText(`${g.invert.toFixed(2)} m AHD`, 4, bottom);
+      ctx.fillStyle = "#2563eb"; ctx.fillText(`Area: 0–${maxArea.toFixed(1)} m²`, left, h - 32);
+      ctx.fillStyle = "#b45309"; ctx.fillText(`Volume: 0–${maxVolume.toFixed(1)} m³`, left, h - 16);
+      return;
+    }
+    const gwl = _s2num("inp-design-gwl", 7);
+    const base = _s2num("inp-base-aquifer-lvl", 0);
+    const pond = g.invert + _sec2dPeakDepth;
+    const mound = gwl + _sec2dPeakMound;
+    const yMin = Math.min(base, gwl, g.invert) - 0.2;
+    const yMax = Math.max(g.crest, _sec2dDesignMode ? g.crest : pond, mound) + 0.3;
+    const halfWidth = Math.max(Math.sqrt(g.completed[g.completed.length - 1].area_m2 * g.ratio) / 2, 1);
+    const T = _makeTransform(w, h, -halfWidth * 1.4, halfWidth * 1.4, yMin, yMax,
+      { l: 15, r: 110, t: 28, b: 18 });
+    ctx.fillStyle = SEC_EARTH;
+    ctx.fillRect(0, T.y(g.crest), w, h - T.y(g.crest));
+    ctx.fillStyle = SEC_SKY;
+    ctx.beginPath();
+    g.completed.forEach((row, i) => {
+      const half = Math.sqrt(row.area_m2 * g.ratio) / 2;
+      if (!i) ctx.moveTo(T.x(-half), T.y(row.elevation_m_ahd));
+      else ctx.lineTo(T.x(-half), T.y(row.elevation_m_ahd));
+    });
+    [...g.completed].reverse().forEach(row =>
+      ctx.lineTo(T.x(Math.sqrt(row.area_m2 * g.ratio) / 2), T.y(row.elevation_m_ahd)));
+    ctx.closePath(); ctx.fill(); ctx.strokeStyle = SEC_INK; ctx.stroke();
+    const line = (z, color, label) => {
+      ctx.strokeStyle = color; ctx.setLineDash([4, 3]); ctx.beginPath();
+      ctx.moveTo(T.x(-halfWidth * 1.25), T.y(z)); ctx.lineTo(T.x(halfWidth * 1.25), T.y(z)); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = color; ctx.font = "10px sans-serif";
+      ctx.fillText(`${label} ${z.toFixed(2)}`, w - 105, T.y(z) - 2);
+    };
+    line(g.crest, SEC_SURFACE, "Crest");
+    line(g.effectiveFloor, "#92400e", "Zeff");
+    line(gwl, SEC_GWL, "Design GWL");
+    if (!_sec2dDesignMode) {
+      line(pond, "#0891b2", "Peak pond");
+      line(mound, "#7c3aed", "Peak mound");
+    }
+}
+
+function _drawPlanOutline(ctx, w, g, T, halfTopL, halfTopW, pad) {
   // Top-of-batter outline (dashed)
   ctx.strokeStyle = SEC_EARTH_EDGE;
   ctx.lineWidth = 1.4;

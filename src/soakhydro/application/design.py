@@ -13,6 +13,7 @@ from .common import (
     summarise_timeseries,
     timeseries_to_dict,
 )
+from .geometry import BasinGeometryRequest, geometry_result
 from ..climate_change import apply_climate_change_factors
 from ..external_hydrographs import hydrograph_result_from_external
 from ..hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
@@ -45,7 +46,7 @@ class HydraulicStructureInput(BaseModel):
     pit_opening_ratio: Optional[float] = Field(0.5, gt=0, le=1)
 
 
-class DesignRequest(BaseModel):
+class DesignRequest(BasinGeometryRequest):
     project_name: Optional[str] = None
     scenario_name: Optional[str] = None
     latitude: float = Field(-31.95, ge=-44.0, le=-10.0)
@@ -59,15 +60,9 @@ class DesignRequest(BaseModel):
     horizontal_k_mm_per_hr: Optional[float] = Field(None, gt=0)
     design_drain_time_hours: float = Field(24.0, gt=0)
     soil_moderation_factor: float = Field(0.5, gt=0)
-    surface_level_m_ahd: float = 10.0
-    design_gwl_m_ahd: float = 7.0
     base_aquifer_level_m_ahd: float = 0.0
     pattern_rank: int = Field(4, ge=1, le=10)
     design_aep_percent: Optional[float] = Field(None, gt=0)
-    basin_base_length_m: Optional[float] = Field(None, gt=0)
-    basin_base_width_m: Optional[float] = Field(None, gt=0)
-    basin_side_slope_ratio: Optional[float] = Field(None, gt=0)
-    basin_max_depth_m: Optional[float] = Field(None, gt=0)
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
     capillary_suction_head_m: Optional[float] = Field(None, ge=0)
     specific_yield: Optional[float] = Field(None, ge=0)
@@ -83,15 +78,6 @@ class DesignRequest(BaseModel):
 
 
 def _validate_request(request: DesignRequest) -> None:
-    required_basin = {
-        "basin_base_length_m": request.basin_base_length_m,
-        "basin_base_width_m": request.basin_base_width_m,
-        "basin_side_slope_ratio": request.basin_side_slope_ratio,
-        "basin_max_depth_m": request.basin_max_depth_m,
-    }
-    missing = [name for name, value in required_basin.items() if value is None]
-    if missing:
-        raise ValueError(f"Missing basin inputs: {', '.join(missing)}")
     if request.basin_use_clogged_layer and (
         request.basin_clogged_k_m_per_day is None
         or request.basin_clogged_thickness_m is None
@@ -126,6 +112,7 @@ def run_design_analysis(
     if request.external_hydrographs:
         return _run_external_design(request, progress)
 
+    geometry = request.stage_geometry()
     design_aep_percent = request.design_aep_percent or min(request.aep_percentages)
     design_aep = AEP.from_percent(design_aep_percent)
     aep_percentages = set(request.aep_percentages)
@@ -264,6 +251,7 @@ def run_design_analysis(
             clogged_thickness_m=request.basin_clogged_thickness_m,
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=request.hydraulic_structures,
+            geometry=geometry,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -320,6 +308,8 @@ def run_design_analysis(
         side_slope_ratio=request.basin_side_slope_ratio or 0.0,
         depth_m=request.basin_max_depth_m or 0.0,
     )
+    if geometry is not None:
+        max_capacity = geometry.max_storage_m3
     if (
         depth_result is not None
         and depth_timeseries is not None
@@ -380,7 +370,7 @@ def run_design_analysis(
             )
 
     warnings = []
-    basin_max_depth = request.basin_max_depth_m or 0.0
+    basin_max_depth = geometry.max_depth_m if geometry is not None else (request.basin_max_depth_m or 0.0)
     spill_storms = []
     worst_peak = 0.0
     for duration, routed in routed_by_duration.items():
@@ -448,6 +438,8 @@ def run_design_analysis(
         ),
         "climate_epoch": request.climate_epoch,
     }
+    if geometry is not None:
+        result["basin_geometry"].update(geometry_result(geometry))
     if request.scenario_name:
         result["scenario_name"] = request.scenario_name
     return result
@@ -458,12 +450,15 @@ def _run_external_design(
     progress: Optional[ProgressCallback],
 ) -> dict[str, Any]:
     routed = []
+    geometry = request.stage_geometry()
     max_capacity = basin_storage_m3_at_depth(
         base_length_m=request.basin_base_length_m or 1.0,
         base_width_m=request.basin_base_width_m or 1.0,
         side_slope_ratio=request.basin_side_slope_ratio or 0.0,
         depth_m=request.basin_max_depth_m or 0.0,
     )
+    if geometry is not None:
+        max_capacity = geometry.max_storage_m3
     for index, external in enumerate(request.external_hydrographs):
         hydrograph = hydrograph_result_from_external(external, index)
         _emit(
@@ -496,6 +491,7 @@ def _run_external_design(
             clogged_thickness_m=request.basin_clogged_thickness_m,
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=request.hydraulic_structures,
+            geometry=geometry,
         )
         routed.append((external, hydrograph, timeseries))
         _emit(
@@ -541,11 +537,12 @@ def _run_external_design(
     warnings = []
     for external, _, timeseries in routed:
         peak = max(timeseries.depth_m) if timeseries.depth_m else 0.0
-        if peak > (request.basin_max_depth_m or 0.0) + 1e-6:
+        max_depth = geometry.max_depth_m if geometry is not None else (request.basin_max_depth_m or 0.0)
+        if peak > max_depth + 1e-6:
             warnings.append(
                 f"{external['filename']}: peak depth {peak:.2f} m exceeds the basin maximum depth."
             )
-    return {
+    result = {
         "project_name": request.project_name or "BaSIM Project",
         "runoff_table": [
             {
@@ -598,3 +595,6 @@ def _run_external_design(
         "warnings": warnings,
         "climate_scenario_label": "External hydrographs",
     }
+    if geometry is not None:
+        result["basin_geometry"].update(geometry_result(geometry))
+    return result

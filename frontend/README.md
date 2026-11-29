@@ -29,3 +29,11 @@ Build all pages with `npm run build`.
 Custom inflows are previewed through the authenticated multipart endpoint before
 analysis submission. The backend accepts CSV and TS1 files only; configured
 limits are 20 files, 5 MB per file, and 100,000 rows per file.
+
+The basin geometry selector also accepts a stage-storage table. Enter or import
+CSV rows in ascending elevation order with nondecreasing plan areas. Volumes
+may be omitted and are then calculated from adjacent areas by the trapezoidal
+rule. Storage above the crest uses a vertical-wall extension at the crest area.
+The effective floor is estimated at half depth from elevation, storage and
+plan area; the equivalent rectangle uses the specified aspect ratio. The
+section is schematic, not a reconstruction of the basin's shape.

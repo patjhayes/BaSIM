@@ -93,3 +93,23 @@ def test_clogging_year_zero_matches_equivalent_clean_design() -> None:
     clean_design = design_result["model_runs"][0]
     assert clean_year["depth_summary"] == clean_design["depth_summary"]
     assert clean_year["drawdown_summary"] == clean_design["drawdown_summary"]
+
+
+def test_generated_storms_use_stage_storage_geometry() -> None:
+    request = _fixture("design_request.json")
+    request.update({
+        "geometry_mode": "stage_storage",
+        "stage_storage": [
+            {"elevation_m_ahd": 10, "area_m2": 10},
+            {"elevation_m_ahd": 11, "area_m2": 20},
+            {"elevation_m_ahd": 12, "area_m2": 30},
+        ],
+        "basin_base_length_m": None,
+        "basin_base_width_m": None,
+        "basin_side_slope_ratio": None,
+        "basin_max_depth_m": None,
+    })
+    result = run_design_analysis(DesignAnalysisRequest.model_validate(request).model_dump())
+    assert result["basin_geometry"]["max_storage_m3"] == 40
+    assert result["basin_geometry"]["stage_storage"][1]["volume_m3"] == 15
+    assert result["model_runs"]

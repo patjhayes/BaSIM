@@ -35,10 +35,10 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 
   <!-- BaSIM 2D section + plan module -->
-  <script src="/static/basim-section.js?v=2"></script>
+  <script src="/static/basim-section.js?v=3"></script>
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=16" />
+  <link rel="stylesheet" href="/static/style.css?v=17" />
 </head>
 <body>
 
@@ -191,6 +191,13 @@
       </div>
       <div id="basin-config">
         <h4 style="margin-top:.6rem;font-size:.82rem;color:var(--primary)">Basin Geometry</h4>
+        <fieldset class="geometry-modes">
+          <legend>Geometry mode</legend>
+          <label><input type="radio" name="geometry-mode" value="trapezoidal" checked onchange="setGeometryMode(this.value)"> Trapezoidal</label>
+          <label><input type="radio" name="geometry-mode" value="stage_storage" onchange="setGeometryMode(this.value)"> Stage-Storage Table</label>
+          <input type="hidden" id="inp-geometry-mode" value="trapezoidal">
+        </fieldset>
+        <div id="trapezoidal-geometry">
         <div class="row">
           <div class="field">
             <label>Base Length (m)</label>
@@ -201,7 +208,21 @@
             <input type="number" id="inp-basin-width" value="5" step="0.1" min="0.1" />
           </div>
         </div>
-        <div class="row">
+        </div>
+        <div id="stage-storage-geometry" style="display:none">
+          <p style="font-size:.75rem;color:var(--muted)">Elevations must increase, areas must not decrease, and storage must start at zero and increase. Leave volumes blank to calculate them by trapezoidal integration. The effective floor is estimated at half depth.</p>
+          <div class="field"><label for="inp-aspect-ratio">Equivalent rectangle aspect ratio (L:W)</label><input id="inp-aspect-ratio" type="number" value="1.5" min="0.001" step="0.1" oninput="refreshStagePreview()"></div>
+          <table class="stage-storage-table">
+            <thead><tr><th>Elevation (m AHD)</th><th>Area (m²)</th><th>Volume (m³, optional)</th><th></th></tr></thead>
+            <tbody id="stage-storage-rows"></tbody>
+          </table>
+          <button type="button" class="btn btn-outline btn-sm" onclick="addStageRow()">Add row</button>
+          <div class="field"><label for="stage-csv">Paste CSV (Elevation, Area, Volume)</label><textarea id="stage-csv" rows="3" placeholder="Elevation,Area,Volume&#10;10,10,0&#10;11,20,"></textarea></div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="importStageCsv()">Import pasted CSV</button>
+          <div class="field"><label for="stage-csv-file">Upload CSV</label><input id="stage-csv-file" type="file" accept=".csv,text/csv" onchange="uploadStageCsv(this)"></div>
+          <p id="stage-storage-error" role="status" style="font-size:.75rem;color:#b91c1c"></p>
+        </div>
+        <div class="row" id="trapezoidal-slope">
           <div class="field">
             <label>Side Slope (1:X)</label>
             <input type="number" id="inp-basin-side-slope" value="4" step="0.1" min="0.5" />
@@ -262,6 +283,7 @@
           <div class="field">
             <label>Basin Invert Level (m AHD)</label>
             <input type="number" id="inp-surface-lvl" value="10.0" step="0.1" />
+            <span id="stage-invert-note" style="display:none;font-size:.7rem;color:var(--muted)">The table's first elevation is used as the invert.</span>
           </div>
           <div class="field">
             <label>Design Groundwater Level (m AHD)</label>
@@ -363,9 +385,8 @@
       <div class="card design-preview-card" id="design-preview-card">
         <h3 style="margin-bottom:.5rem">📐 Design Preview</h3>
         <p style="font-size:.75rem;color:var(--muted);margin-bottom:.6rem">
-          Live 2D section &amp; plan. Updates as you edit geometry, groundwater and
-          hydraulic structures — before you run. After a run, the section shows the
-          critical ponded water level and peak groundwater mound.
+          Live section and plan, or equivalent section and stage curves for a
+          stage-storage table. After a run, the section shows peak ponded and mound levels.
         </p>
         <div class="design-preview">
           <div class="preview-pane"><canvas id="section-canvas"></canvas></div>
@@ -566,6 +587,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=28"></script>
+<script src="/static/app.js?v=29"></script>
 </body>
 </html>

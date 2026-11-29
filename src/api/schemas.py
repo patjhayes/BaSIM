@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from pydantic import BaseModel, Field
+from src.soakhydro.application.geometry import BasinGeometryRequest
 
 
 class CatchmentInput(BaseModel):
@@ -63,7 +64,7 @@ class ExternalHydrographInput(BaseModel):
     flow_column: str = Field(min_length=1, max_length=255)
 
 
-class DesignAnalysisRequest(BaseModel):
+class DesignAnalysisRequest(BasinGeometryRequest):
     project_code: Optional[str] = None
     project_name: Optional[str] = Field(None, min_length=1, max_length=120)
     scenario_name: Optional[str] = Field(None, min_length=1, max_length=120)
@@ -78,15 +79,9 @@ class DesignAnalysisRequest(BaseModel):
     horizontal_k_mm_per_hr: Optional[float] = Field(None, gt=0)
     design_drain_time_hours: float = Field(24.0, gt=0)
     soil_moderation_factor: float = Field(0.5, gt=0)
-    surface_level_m_ahd: float = 10.0
-    design_gwl_m_ahd: float = 7.0
     base_aquifer_level_m_ahd: float = 0.0
     pattern_rank: int = Field(4, ge=1, le=10)
     design_aep_percent: Optional[float] = Field(None, gt=0)
-    basin_base_length_m: float = Field(gt=0)
-    basin_base_width_m: float = Field(gt=0)
-    basin_side_slope_ratio: float = Field(gt=0)
-    basin_max_depth_m: float = Field(gt=0)
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
     capillary_suction_head_m: Optional[float] = Field(None, ge=0)
     specific_yield: Optional[float] = Field(None, ge=0)
@@ -101,7 +96,7 @@ class DesignAnalysisRequest(BaseModel):
     external_hydrographs: list[ExternalHydrographInput] = Field(default_factory=list, max_length=20)
 
 
-class CloggingAnalysisRequest(BaseModel):
+class CloggingAnalysisRequest(BasinGeometryRequest):
     project_code: Optional[str] = None
     project_name: Optional[str] = Field(None, min_length=1, max_length=120)
     scenario_name: Optional[str] = Field(None, min_length=1, max_length=120)
@@ -111,18 +106,12 @@ class CloggingAnalysisRequest(BaseModel):
     design_aep_percent: float = Field(gt=0)
     critical_duration_minutes: int = Field(gt=0)
     critical_pattern_rank: int = Field(ge=1, le=10)
-    basin_base_length_m: float = Field(gt=0)
-    basin_base_width_m: float = Field(gt=0)
-    basin_side_slope_ratio: float = Field(gt=0)
-    basin_max_depth_m: float = Field(gt=0)
     initial_moisture_deficit: float = Field(gt=0, le=0.5)
     capillary_suction_head_m: float = Field(ge=0)
     specific_yield: float = Field(gt=0)
     vertical_k_mm_per_hr: float = Field(gt=0)
     horizontal_k_mm_per_hr: Optional[float] = Field(None, gt=0)
     soil_moderation_factor: float = Field(0.5, gt=0)
-    surface_level_m_ahd: float = 10.0
-    design_gwl_m_ahd: float = 7.0
     base_aquifer_level_m_ahd: float = 0.0
     basin_side_infil_enabled: bool = True
     clogging_years: int = Field(ge=1)

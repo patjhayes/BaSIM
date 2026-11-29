@@ -176,6 +176,15 @@ header nav a:hover { color: #fff; }
 .row { display: flex; gap: 0.5rem; }
 .row .field { flex: 1; }
 
+.geometry-modes { border: 0; padding: 0; margin: .4rem 0; display: flex; gap: .75rem; }
+.geometry-modes legend { font-size: .75rem; margin-bottom: .3rem; }
+.geometry-modes label { font-size: .75rem; }
+.stage-storage-table { width: 100%; table-layout: fixed; font-size: .72rem; }
+.stage-storage-table th { text-align: left; overflow-wrap: anywhere; }
+.stage-storage-table th:last-child { width: 2rem; }
+.stage-storage-table input { width: 100%; min-width: 0; box-sizing: border-box; }
+#stage-csv { width: 100%; box-sizing: border-box; }
+
 .structure-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
