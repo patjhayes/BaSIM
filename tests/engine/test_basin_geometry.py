@@ -19,6 +19,12 @@ def test_interpolation_volume_completion_and_crest_extension():
     assert geometry.effective_floor_m_ahd == pytest.approx(10.25)
 
 
+def test_representative_area_is_validated():
+    points = [StageStoragePoint(10, 10), StageStoragePoint(11, 20)]
+    with pytest.raises(ValueError, match="crest area"):
+        StageStorageGeometry(points, hantush_area_m2=21)
+
+
 @pytest.mark.parametrize("points", [
     [StageStoragePoint(10, 10), StageStoragePoint(10, 20)],
     [StageStoragePoint(10, 10), StageStoragePoint(11, 5)],

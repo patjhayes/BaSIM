@@ -17,9 +17,15 @@ def test_dem_endpoint_validates_and_returns_geometry():
     with TestClient(app) as client:
         rejected = client.post("/api/basin/extract-dem", files={"file": ("basin.asc", content)})
         assert rejected.status_code == 422
-        response = client.post(
+        too_small = client.post(
             "/api/basin/extract-dem", files={"file": ("basin.asc", content)},
             data={"epsg": "7850", "crest_elevation_m_ahd": "4"},
+        )
+        assert too_small.status_code == 422
+        assert too_small.json()["detail"]["preview"]["rows"] == 3
+        response = client.post(
+            "/api/basin/extract-dem", files={"file": ("basin.asc", content)},
+            data={"epsg": "7850", "crest_elevation_m_ahd": "4", "base_slice_pct": "50"},
         )
     assert response.status_code == 200
     result = response.json()
@@ -30,11 +36,13 @@ def test_dem_endpoint_validates_and_returns_geometry():
     inputs = dict(
         geometry_mode="stage_storage", stage_storage=result["stage_storage"],
         aspect_ratio=result["aspect_ratio"], effective_floor_m_ahd=result["z_eff"],
+        hantush_area_m2=result["base_area_m2"],
         surface_level_m_ahd=result["z_min"],
     )
     request = BasinGeometryRequest(**inputs, design_gwl_m_ahd=1)
     geometry = request.stage_geometry()
     assert geometry.effective_floor_m_ahd == result["z_eff"]
+    assert geometry.length_m == pytest.approx(result["length_eq_m"])
     assert geometry.wetted_area(4) == result["stage_storage"][-1]["wetted_area_m2"]
     with pytest.raises(ValidationError, match="below the effective basin floor"):
         BasinGeometryRequest(**inputs, design_gwl_m_ahd=result["z_eff"])
@@ -53,3 +61,25 @@ def test_dem_endpoint_requires_eula_and_enforces_file_limit():
             files={"file": ("basin.asc", b"x" * (5 * 1024 * 1024 + 1))},
         )
         assert response.status_code == 413
+
+
+def test_boundary_minimum_returns_preview_for_reseeding():
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[require_current_eula] = lambda: {"id": "test"}
+    content = (b"ncols 6\nnrows 6\nxllcorner 100\nyllcorner 200\ncellsize 1\n"
+               b"0 0 0 0 0 0\n0 5 5 5 5 0\n0 5 1 1 5 0\n"
+               b"0 5 1 1 5 0\n0 5 5 5 5 0\n0 0 0 0 0 0\n")
+    with TestClient(app) as client:
+        initial = client.post("/api/basin/extract-dem", files={"file": ("basin.asc", content)},
+                              data={"epsg": "7850"})
+        assert initial.status_code == 422
+        assert initial.json()["detail"]["preview"]["rows"] == 6
+        selected = client.post("/api/basin/extract-dem", files={"file": ("basin.asc", content)},
+                               data={"epsg": "7850", "seed_row": "2", "seed_col": "2",
+                                     "base_slice_pct": "10"})
+    assert selected.status_code == 200
+    result = selected.json()
+    assert result["z_crest"] == 5
+    assert result["base_area_m2"] == 4
+    assert sum(row.count("1") for row in result["preview"]["crest_mask"]) == 4

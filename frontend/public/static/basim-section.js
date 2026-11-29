@@ -506,9 +506,66 @@ function _drawDemHeatmap() {
     ctx.fillStyle = `rgb(${Math.round(30 + 205 * t)}, ${Math.round(100 + 75 * t)}, ${Math.round(175 - 140 * t)})`;
     ctx.fillRect(left + j * scale, top + i * scale, Math.ceil(scale), Math.ceil(scale));
   }));
+  const overlay = window.getDemOverlay?.();
+  if (overlay) {
+    const mask = preview.crest_mask;
+    const pixel = scale / preview.step;
+    const inside = (r, c) => r >= 0 && r < preview.rows && c >= 0 && c < preview.cols && mask[r][c] === "1";
+    ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let r = 0; r < preview.rows; r++) {
+      for (let c = 0; c < preview.cols; c++) {
+        if (!inside(r, c)) continue;
+        const x = left + c * pixel, y = top + r * pixel;
+        if (!inside(r - 1, c)) { ctx.moveTo(x, y); ctx.lineTo(x + pixel, y); }
+        if (!inside(r + 1, c)) { ctx.moveTo(x, y + pixel); ctx.lineTo(x + pixel, y + pixel); }
+        if (!inside(r, c - 1)) { ctx.moveTo(x, y); ctx.lineTo(x, y + pixel); }
+        if (!inside(r, c + 1)) { ctx.moveTo(x + pixel, y); ctx.lineTo(x + pixel, y + pixel); }
+      }
+    }
+    ctx.stroke();
+    const [a, b, x0, d, e, y0] = preview.transform;
+    const det = a * e - b * d;
+    const toPixel = (x, y) => ({
+      x: left + (e * (x - x0) - b * (y - y0)) / det * pixel,
+      y: top + (-d * (x - x0) + a * (y - y0)) / det * pixel,
+    });
+    const theta = overlay.orientation_deg * Math.PI / 180;
+    const ux = Math.cos(theta), uy = Math.sin(theta);
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([l, s]) => toPixel(
+      overlay.centroid_x + l * overlay.length_eq_m / 2 * ux - s * overlay.width_eq_m / 2 * uy,
+      overlay.centroid_y + l * overlay.length_eq_m / 2 * uy + s * overlay.width_eq_m / 2 * ux,
+    ));
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); corners.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+    ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.fillStyle = "#ff2d55";
+  ctx.beginPath();
+  ctx.arc(left + (preview.seed_col + 0.5) * scale / preview.step,
+    top + (preview.seed_row + 0.5) * scale / preview.step, 3, 0, 2 * Math.PI);
+  ctx.fill();
   ctx.font = "10px sans-serif";
   ctx.fillStyle = SEC_INK;
   ctx.fillText(`Elevation: ${preview.min_elevation.toFixed(2)}–${preview.max_elevation.toFixed(2)} m AHD`, 12, h - 12);
+}
+
+function selectDemSeed(event) {
+  const preview = window.getDemPreview?.();
+  if (!preview) return;
+  const canvas = event.currentTarget, rect = canvas.getBoundingClientRect();
+  const w = canvas.width / (window.devicePixelRatio || 1);
+  const rows = preview.elevations.length, cols = preview.elevations[0].length;
+  const scale = Math.min((w - 30) / cols, (320 - 65) / rows);
+  const left = (w - cols * scale) / 2;
+  const x = (event.clientX - rect.left) * w / rect.width;
+  const y = (event.clientY - rect.top) * 320 / rect.height;
+  const col = Math.floor((x - left) / scale), row = Math.floor((y - 27) / scale);
+  if (row < 0 || row >= rows || col < 0 || col >= cols) return;
+  if (preview.elevations[row][col] === null) {
+    document.getElementById("dem-status").textContent = "Choose a valid elevation cell.";
+    return;
+  }
+  requestDemSeed(row * preview.step, col * preview.step);
 }
 
 function _drawPlanOutline(ctx, w, g, T, halfTopL, halfTopW, pad) {

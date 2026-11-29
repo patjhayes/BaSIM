@@ -186,6 +186,10 @@ header nav a:hover { color: #fff; }
 #stage-csv { width: 100%; box-sizing: border-box; }
 .dem-drop { border: 1px dashed var(--border); border-radius: 6px; padding: .6rem; margin: .4rem 0; font-size: .75rem; }
 .dem-drop input { display: block; width: 100%; margin-top: .4rem; }
+.dem-preview-controls { padding: .5rem .75rem; font-size: .75rem; }
+.dem-preview-controls p { margin: 0 0 .4rem; }
+.dem-preview-controls label, .dem-preview-controls input { display: block; width: 100%; }
+#dem-canvas { cursor: crosshair; }
 
 .structure-toggle {
   display: grid;

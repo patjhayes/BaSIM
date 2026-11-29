@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import heapq
 from pathlib import PurePath
 from typing import Optional
 
@@ -10,12 +11,21 @@ import numpy as np
 from rasterio.crs import CRS
 from rasterio.errors import CRSError, RasterioError
 from rasterio.io import MemoryFile
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import binary_dilation, distance_transform_edt, label
 
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_DIMENSION = 500
 PREVIEW_DIMENSION = 64
+NEIGHBORS = tuple((dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc)
+
+
+class DemSelectionError(ValueError):
+    def __init__(self, message: str, preview: dict, z_min: float, spill: float):
+        super().__init__(message)
+        self.preview = preview
+        self.z_min = z_min
+        self.spill = spill
 
 
 def _metric_crs(crs: Optional[CRS]) -> None:
@@ -97,7 +107,9 @@ def _read_ascii(content: bytes, epsg: Optional[int]) -> tuple[np.ndarray, np.nda
     if not np.isfinite(grid[mask]).all():
         raise ValueError("ASCII grid contains non-finite elevations outside the nodata mask.")
     cell = fields["cellsize"]
-    return grid, mask, (cell, 0.0, 0.0, -cell)
+    x = fields.get("xllcorner", fields.get("xllcenter", 0) - cell / 2)
+    y = fields.get("yllcorner", fields.get("yllcenter", 0) - cell / 2)
+    return grid, mask, (cell, 0.0, x, 0.0, -cell, y + rows * cell)
 
 
 def _read_tiff(content: bytes) -> tuple[np.ndarray, np.ndarray, tuple[float, ...]]:
@@ -109,7 +121,8 @@ def _read_tiff(content: bytes) -> tuple[np.ndarray, np.ndarray, tuple[float, ...
                     raise ValueError("GeoTIFF must contain exactly one elevation band.")
                 _metric_crs(src.crs)
                 transform = src.transform
-                matrix = (transform.a, transform.b, transform.d, transform.e)
+                matrix = (transform.a, transform.b, transform.c,
+                          transform.d, transform.e, transform.f)
                 if not all(math.isfinite(value) for value in matrix):
                     raise ValueError("GeoTIFF grid transform must be finite.")
                 if abs(transform.a * transform.e - transform.b * transform.d) <= 1e-12:
@@ -124,37 +137,124 @@ def _read_tiff(content: bytes) -> tuple[np.ndarray, np.ndarray, tuple[float, ...
     return grid, mask, matrix
 
 
+def _neighbors(row: int, col: int, shape: tuple[int, int]):
+    for dr, dc in NEIGHBORS:
+        r, c = row + dr, col + dc
+        if 0 <= r < shape[0] and 0 <= c < shape[1]:
+            yield r, c
+
+
+def _downhill_seed(grid: np.ndarray, valid: np.ndarray, seed: tuple[int, int]) -> tuple[int, int]:
+    # Explore equal-elevation plateaus before choosing the lowest adjacent cell.
+    while True:
+        height = grid[seed]
+        pending = [seed]
+        plateau = {seed}
+        lower = None
+        while pending:
+            row, col = pending.pop()
+            for neighbor in _neighbors(row, col, grid.shape):
+                if not valid[neighbor]:
+                    continue
+                z = grid[neighbor]
+                if z < height and (lower is None or z < grid[lower]):
+                    lower = neighbor
+                elif z == height and neighbor not in plateau:
+                    plateau.add(neighbor)
+                    pending.append(neighbor)
+        if lower is None:
+            return seed
+        seed = lower
+
+
+def _spill_elevation(grid: np.ndarray, valid: np.ndarray, boundary: np.ndarray,
+                     seed: tuple[int, int]) -> float:
+    costs = np.full(grid.shape, np.inf)
+    costs[seed] = grid[seed]
+    queue = [(float(grid[seed]), *seed)]
+    while queue:
+        height, row, col = heapq.heappop(queue)
+        if height > costs[row, col]:
+            continue
+        if boundary[row, col]:
+            return height
+        for r, c in _neighbors(row, col, grid.shape):
+            if valid[r, c]:
+                candidate = max(height, float(grid[r, c]))
+                if candidate < costs[r, c]:
+                    costs[r, c] = candidate
+                    heapq.heappush(queue, (candidate, r, c))
+    raise ValueError("The selected basin has no reachable grid boundary.")
+
+
+def _connected(grid: np.ndarray, valid: np.ndarray, seed: tuple[int, int], z: float) -> np.ndarray:
+    components, _ = label(valid & (grid <= z), structure=np.ones((3, 3), dtype=bool))
+    component = components[seed]
+    if not component:
+        return np.zeros(valid.shape, dtype=bool)
+    return components == component
+
+
 def extract_dem(
     filename: str,
     content: bytes,
     crest_elevation_m_ahd: Optional[float] = None,
     epsg: Optional[int] = None,
+    base_slice_pct: float = 10.0,
+    seed_row: Optional[int] = None,
+    seed_col: Optional[int] = None,
 ) -> dict:
-    """Return exact cell-sum slices and a mid-depth equivalent rectangle."""
+    """Return seeded cell-sum slices and a pseudo-base PCA rectangle."""
     if not content or len(content) > MAX_BYTES:
         raise ValueError("DEM must be nonempty and no larger than 5 MB.")
     suffix = PurePath(filename).suffix.lower()
     if suffix == ".asc":
-        grid, valid, (a, b, d, e) = _read_ascii(content, epsg)
+        grid, valid, (a, b, x0, d, e, y0) = _read_ascii(content, epsg)
     elif suffix in (".tif", ".tiff"):
-        grid, valid, (a, b, d, e) = _read_tiff(content)
+        grid, valid, (a, b, x0, d, e, y0) = _read_tiff(content)
     else:
         raise ValueError("Upload an ESRI ASCII grid or GeoTIFF (.asc, .tif, .tiff).")
     if not valid.any():
         raise ValueError("DEM contains no valid elevation cells.")
-    min_z = float(grid[valid].min())
+    if not math.isfinite(base_slice_pct) or not 1 <= base_slice_pct <= 50:
+        raise ValueError("Pseudo-base percentage must be between 1 and 50.")
+    if (seed_row is None) != (seed_col is None):
+        raise ValueError("Provide both seed row and seed column.")
+    if seed_row is None:
+        seed = tuple(int(i) for i in np.unravel_index(np.argmin(np.where(valid, grid, np.inf)), grid.shape))
+    else:
+        if seed_col is None or not (0 <= seed_row < grid.shape[0] and 0 <= seed_col < grid.shape[1]):
+            raise ValueError("Seed must lie inside the DEM.")
+        seed = (seed_row, seed_col)
+        if not valid[seed]:
+            raise ValueError("Seed must select a valid elevation cell.")
+        seed = _downhill_seed(grid, valid, seed)
+    min_z = float(grid[seed])
     boundary = np.zeros(valid.shape, dtype=bool)
     boundary[0, :] = boundary[-1, :] = True
     boundary[:, 0] = boundary[:, -1] = True
     # Nodata boundaries also represent the edge of the supplied DEM.
-    boundary[1:, :] |= ~valid[:-1, :]
-    boundary[:-1, :] |= ~valid[1:, :]
-    boundary[:, 1:] |= ~valid[:, :-1]
-    boundary[:, :-1] |= ~valid[:, 1:]
-    spill = float(grid[valid & boundary].min())
+    boundary |= binary_dilation(~valid, structure=np.ones((3, 3), dtype=bool))
+    spill = _spill_elevation(grid, valid, boundary, seed)
+    step = max(1, math.ceil(max(grid.shape) / PREVIEW_DIMENSION))
+    sampled_grid, sampled_mask = grid[::step, ::step], valid[::step, ::step]
+    preview = {
+        "elevations": [
+            [float(value) if keep else None for value, keep in zip(values, keep_row)]
+            for values, keep_row in zip(sampled_grid, sampled_mask)
+        ],
+        "min_elevation": float(grid[valid].min()),
+        "max_elevation": float(grid[valid].max()),
+        "transform": [a, b, x0, d, e, y0],
+        "step": step, "rows": grid.shape[0], "cols": grid.shape[1],
+        "seed_row": seed[0], "seed_col": seed[1],
+    }
     crest = spill if crest_elevation_m_ahd is None else crest_elevation_m_ahd
     if not math.isfinite(crest) or crest <= min_z:
-        raise ValueError("Crest elevation must be finite and above the lowest DEM elevation.")
+        raise DemSelectionError(
+            "Crest must be above the selected basin low point. Click the DEM to choose another seed or set a crest.",
+            preview, min_z, spill,
+        )
 
     cell_area = abs(a * e - b * d)
     filled = grid if valid.all() else grid[tuple(distance_transform_edt(
@@ -168,7 +268,9 @@ def extract_dem(
     stages = np.linspace(min_z, crest, 51)
     table = []
     for z in stages:
-        flooded = valid & (grid <= z)
+        # At the spill elevation the limiting interior excludes the spill saddle.
+        threshold = np.nextafter(z, -np.inf) if z == spill and crest == spill else z
+        flooded = _connected(grid, valid, seed, threshold)
         table.append({
             "elevation_m_ahd": float(z),
             "area_m2": float(np.count_nonzero(flooded) * cell_area),
@@ -176,32 +278,39 @@ def extract_dem(
             "wetted_area_m2": float(np.sum(surface_area[flooded])),
         })
 
-    flooded = valid & (grid <= (min_z + crest) / 2)
+    crest_mask = flooded
+    base_z = min_z + (crest - min_z) * base_slice_pct / 100
+    flooded = _connected(grid, valid, seed, base_z)
     row, col = np.nonzero(flooded)
     if len(row) < 3:
-        raise ValueError("At least three flooded cells are required at half depth for PCA.")
-    coordinates = np.column_stack((a * col + b * row, d * col + e * row))
-    eigenvalues = np.linalg.eigvalsh(np.cov(coordinates, rowvar=False, bias=True))
-    if eigenvalues[0] <= 0:
-        raise ValueError("Half-depth flooded cells must span two dimensions for PCA.")
+        raise DemSelectionError("At least three flooded cells are required at the pseudo-base slice for PCA.",
+                                preview, min_z, spill)
+    coordinates = np.column_stack((x0 + a * (col + 0.5) + b * (row + 0.5),
+                                   y0 + d * (col + 0.5) + e * (row + 0.5)))
+    eigenvalues, eigenvectors = np.linalg.eigh(np.cov(coordinates, rowvar=False, bias=True))
+    if eigenvalues[0] <= eigenvalues[1] * 1e-12:
+        raise DemSelectionError("Pseudo-base flooded cells must span two dimensions for PCA.",
+                                preview, min_z, spill)
     ratio = float(np.sqrt(eigenvalues[1] / eigenvalues[0]))
     area = len(row) * cell_area
-    step = max(1, math.ceil(max(grid.shape) / PREVIEW_DIMENSION))
-    sampled_grid, sampled_mask = grid[::step, ::step], valid[::step, ::step]
-    preview = [
-        [float(value) if keep else None for value, keep in zip(values, keep_row)]
-        for values, keep_row in zip(sampled_grid, sampled_mask)
-    ]
+    axis = eigenvectors[:, 1]
+    angle = (math.degrees(math.atan2(axis[1], axis[0])) + 90) % 180 - 90
+    centroid = np.mean(coordinates, axis=0)
+    preview["crest_mask"] = ["".join("1" if cell else "0" for cell in line) for line in crest_mask]
     return {
         "stage_storage": table,
         "z_min": min_z,
         "z_crest": crest,
         "z_eff": float(np.mean(grid[flooded])),
         "aspect_ratio": ratio,
+        "base_slice_pct": base_slice_pct,
+        "base_area_m2": area,
+        "centroid_x": float(centroid[0]),
+        "centroid_y": float(centroid[1]),
+        "orientation_deg": angle,
         "length_eq_m": math.sqrt(area * ratio),
         "width_eq_m": math.sqrt(area / ratio),
         "max_volume_m3": table[-1]["volume_m3"],
         "spill_elevation_m_ahd": spill,
-        "preview": {"elevations": preview, "min_elevation": min_z,
-                    "max_elevation": float(grid[valid].max())},
+        "preview": preview,
     }

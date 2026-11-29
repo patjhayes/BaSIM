@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pytest
 from rasterio.io import MemoryFile
+from rasterio import Affine
 from rasterio.transform import from_origin
 
 from soakhydro.hydraulics.dem_extractor import extract_dem
@@ -15,7 +16,7 @@ from soakhydro.models.common import AEP
 from soakhydro.models.results import HydrographResult
 
 
-def _trapezoid_tiff(angle=37, crs="EPSG:7850"):
+def _trapezoid_tiff(angle=37, crs="EPSG:7850", transform=None):
     size, cell = 430, 0.1
     axis = (np.arange(size) + 0.5 - size / 2) * cell
     x, y = np.meshgrid(axis, axis)
@@ -28,13 +29,13 @@ def _trapezoid_tiff(angle=37, crs="EPSG:7850"):
     with MemoryFile() as memory:
         with memory.open(
             driver="GTiff", width=size, height=size, count=1, dtype="float64",
-            crs=crs, transform=from_origin(500000, 6500000, cell, cell),
+            crs=crs, transform=transform or from_origin(500000, 6500000, cell, cell),
         ) as dataset:
             dataset.write(grid, 1)
         return memory.read()
 
 
-def test_rotated_trapezoid_extracts_analytic_slices_and_middepth_pca():
+def test_rotated_trapezoid_extracts_analytic_slices_and_pseudo_base_pca():
     extracted = extract_dem("basin.tif", _trapezoid_tiff(), 11.5)
     for index in (10, 25, 40, 50):
         row = extracted["stage_storage"][index]
@@ -45,16 +46,29 @@ def test_rotated_trapezoid_extracts_analytic_slices_and_middepth_pca():
         assert row["area_m2"] == pytest.approx(area, rel=0.02)
         assert row["volume_m3"] == pytest.approx(volume, rel=0.02)
         assert row["wetted_area_m2"] == pytest.approx(wetted, rel=0.02)
-    assert extracted["aspect_ratio"] == pytest.approx(26 / 16, rel=0.01)
+    assert extracted["aspect_ratio"] == pytest.approx(21.2 / 11.2, rel=0.01)
+    assert extracted["orientation_deg"] == pytest.approx(-37, abs=0.1)
+    assert extracted["centroid_x"] == pytest.approx(500021.5, abs=0.01)
+    assert extracted["centroid_y"] == pytest.approx(6499978.5, abs=0.01)
     assert extracted["length_eq_m"] * extracted["width_eq_m"] == pytest.approx(
-        extracted["stage_storage"][25]["area_m2"]
+        extracted["base_area_m2"]
     )
     geometry = StageStorageGeometry(
         [StageStoragePoint(**row) for row in extracted["stage_storage"]],
-        extracted["aspect_ratio"], extracted["z_eff"],
+        extracted["aspect_ratio"], extracted["z_eff"], extracted["base_area_m2"],
     )
     assert geometry.max_storage_m3 == pytest.approx(extracted["max_volume_m3"])
     assert geometry.length_m == pytest.approx(extracted["length_eq_m"])
+
+
+def test_pca_centroid_and_angle_use_rotated_geotiff_transform():
+    transform = from_origin(500000, 6500000, 0.1, 0.1) * Affine.rotation(17)
+    extracted = extract_dem("basin.tif", _trapezoid_tiff(transform=transform), 11.5)
+    x, y = transform * (215, 215)
+    assert extracted["centroid_x"] == pytest.approx(x, abs=0.01)
+    assert extracted["centroid_y"] == pytest.approx(y, abs=0.01)
+    assert extracted["orientation_deg"] == pytest.approx(-54, abs=0.1)
+    assert extracted["aspect_ratio"] == pytest.approx(21.2 / 11.2, rel=0.01)
 
 
 def test_ascii_requires_metric_epsg_and_respects_nodata():
@@ -66,7 +80,7 @@ def test_ascii_requires_metric_epsg_and_respects_nodata():
         extract_dem("grid.asc", content, epsg=4326)
     with pytest.raises(ValueError, match="metres"):
         extract_dem("grid.asc", content, epsg=2263)
-    extracted = extract_dem("grid.asc", content, epsg=7850, crest_elevation_m_ahd=4)
+    extracted = extract_dem("grid.asc", content, epsg=7850, crest_elevation_m_ahd=4, base_slice_pct=50)
     assert extracted["stage_storage"][-1]["area_m2"] == 8
     assert extracted["max_volume_m3"] == 18
     assert extracted["preview"]["elevations"][-1][-1] is None
@@ -78,6 +92,35 @@ def test_default_crest_uses_lowest_perimeter():
     extracted = extract_dem("grid.asc", content, epsg=7850)
     assert extracted["z_crest"] == 2
     assert extracted["aspect_ratio"] == pytest.approx(1)
+
+
+def test_seeded_untrimmed_basin_excludes_lower_external_terrain():
+    grid = np.zeros((8, 8))
+    grid[1:7, 1:7] = 5
+    grid[2:6, 2:6] = 1.8
+    grid[3:5, 3:5] = 1
+    content = (b"ncols 8\nnrows 8\nxllcorner 100\nyllcorner 200\ncellsize 1\n" +
+               "\n".join(" ".join(map(str, row)) for row in grid).encode())
+    with pytest.raises(ValueError, match="Click the DEM"):
+        extract_dem("grid.asc", content, epsg=7850)
+    result = extract_dem("grid.asc", content, epsg=7850, seed_row=2, seed_col=2)
+    assert result["z_min"] == 1
+    assert result["z_crest"] == 5
+    assert result["stage_storage"][-1]["area_m2"] == 16
+    assert result["max_volume_m3"] == pytest.approx(54.4)
+    assert result["base_area_m2"] == 4
+    assert result["z_eff"] == 1
+    assert sum(row.count("1") for row in result["preview"]["crest_mask"]) == 16
+    wider = extract_dem("grid.asc", content, epsg=7850, seed_row=2, seed_col=2, base_slice_pct=50)
+    assert wider["base_area_m2"] == 16
+    assert wider["z_eff"] == pytest.approx(1.6)
+
+
+@pytest.mark.parametrize("percentage", [0, 51, float("nan")])
+def test_invalid_base_slice_percentage_is_rejected(percentage):
+    content = b"ncols 2\nnrows 2\nxllcorner 0\nyllcorner 0\ncellsize 1\n0 0\n0 1\n"
+    with pytest.raises(ValueError, match="between 1 and 50"):
+        extract_dem("grid.asc", content, epsg=7850, base_slice_pct=percentage)
 
 
 @pytest.mark.parametrize("crs", ["EPSG:4326", None])
@@ -112,7 +155,7 @@ def test_dem_and_trapezoidal_routing_have_comparable_peak_and_drain_time():
     extracted = extract_dem("basin.tif", _trapezoid_tiff(), 11.5)
     geometry = StageStorageGeometry(
         [StageStoragePoint(**row) for row in extracted["stage_storage"]],
-        extracted["aspect_ratio"], extracted["z_eff"],
+        extracted["aspect_ratio"], extracted["z_eff"], extracted["base_area_m2"],
     )
     discharge = [0.1 * (i / 10 if i <= 10 else (20 - i) / 10) for i in range(20)]
     hydrograph = HydrographResult(
@@ -132,8 +175,10 @@ def test_dem_and_trapezoidal_routing_have_comparable_peak_and_drain_time():
         clogged_thickness_m=None, basin_side_infil_enabled=True,
     )
     trapezoidal = route_through_basin(**args)
-    irregular = route_through_basin(**args, geometry=geometry)
+    irregular = route_through_basin(**{**args, "base_length_m": geometry.length_m,
+                                       "base_width_m": geometry.width_m}, geometry=geometry)
     base = summarise_timeseries(trapezoidal, 100, 60, 4, 0)
     dem = summarise_timeseries(irregular, 100, 60, 4, 0)
     assert dem["peak_depth_m"] == pytest.approx(base["peak_depth_m"], rel=0.03)
-    assert dem["drain_time_hours"] == pytest.approx(base["drain_time_hours"], rel=0.15)
+    # A fixed 10% footprint is deliberately different from the expanding native footprint.
+    assert dem["drain_time_hours"] == pytest.approx(base["drain_time_hours"], rel=0.20)

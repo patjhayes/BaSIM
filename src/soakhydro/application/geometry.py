@@ -21,6 +21,7 @@ class BasinGeometryRequest(BaseModel):
     stage_storage: list[StageStorageRow] = Field(default_factory=list, max_length=1000)
     aspect_ratio: float = Field(1.5, gt=0)
     effective_floor_m_ahd: Optional[float] = None
+    hantush_area_m2: Optional[float] = Field(None, gt=0, allow_inf_nan=False)
     basin_base_length_m: Optional[float] = Field(None, gt=0)
     basin_base_width_m: Optional[float] = Field(None, gt=0)
     basin_side_slope_ratio: Optional[float] = Field(None, gt=0)
@@ -35,6 +36,7 @@ class BasinGeometryRequest(BaseModel):
             [StageStoragePoint(**row.model_dump()) for row in self.stage_storage],
             self.aspect_ratio,
             self.effective_floor_m_ahd,
+            self.hantush_area_m2,
         )
 
     def routing_dimensions(self) -> tuple[float, float, float, float]:
@@ -77,6 +79,7 @@ def geometry_result(geometry: StageStorageGeometry) -> dict:
         "crest_m_ahd": geometry.invert_m_ahd + geometry.max_depth_m,
         "effective_floor_m_ahd": geometry.effective_floor_m_ahd,
         "aspect_ratio": geometry.aspect_ratio,
+        "hantush_area_m2": geometry.hantush_area_m2,
         "max_storage_m3": geometry.max_storage_m3,
         "stage_storage": [
             {

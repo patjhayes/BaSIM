@@ -167,6 +167,9 @@
     }
 
     let demExtraction = null;
+    let demPreview = null;
+    let demSeed = null;
+    let demFile = null;
     let demRevision = 0;
 
     function activeStageGeometry() {
@@ -180,13 +183,15 @@
         invert: demExtraction.z_min,
         crest: demExtraction.z_crest,
         effectiveFloor: demExtraction.z_eff,
+        hantushArea: demExtraction.base_area_m2,
         length: demExtraction.length_eq_m,
         width: demExtraction.width_eq_m,
       };
     }
 
     window.getStageGeometry = activeStageGeometry;
-    window.getDemPreview = () => demExtraction?.preview || null;
+    window.getDemPreview = () => demPreview;
+    window.getDemOverlay = () => demExtraction;
 
     function refreshStagePreview() {
       const error = document.getElementById("stage-storage-error");
@@ -223,9 +228,15 @@
       refreshStagePreview();
     }
 
-    function invalidateDem() {
+    function invalidateDem(clearPreview = false) {
       demRevision++;
       demExtraction = null;
+      if (clearPreview) {
+        demPreview = null;
+        demSeed = null;
+        document.getElementById("dem-crest-slider").disabled = true;
+        document.getElementById("dem-base-slider").disabled = true;
+      }
       document.getElementById("dem-summary").textContent = "";
       document.getElementById("dem-status").textContent = "Select or refresh the DEM to extract geometry.";
       document.getElementById("stage-invert-note").textContent = "Extract a DEM to determine the invert.";
@@ -245,7 +256,49 @@
         return;
       }
       document.getElementById("dem-file").files = event.dataTransfer.files;
+      demFileChanged();
+    }
+
+    function demFileChanged() {
+      const file = document.getElementById("dem-file").files[0];
+      if (demFile && file !== demFile) document.getElementById("dem-crest").value = "";
+      demFile = file;
+      invalidateDem(true);
       extractSelectedDem();
+    }
+
+    function demCrestInput() {
+      const value = document.getElementById("dem-crest-slider").value;
+      document.getElementById("dem-crest").value = value;
+      document.getElementById("dem-crest-value").textContent = Number(value).toFixed(2);
+      invalidateDem();
+    }
+
+    function demBaseInput() {
+      document.getElementById("dem-base-value").textContent = document.getElementById("dem-base-slider").value;
+      invalidateDem();
+    }
+
+    function requestDemSeed(row, col) {
+      if (resultsLocked) return;
+      demSeed = { row, col };
+      document.getElementById("dem-crest").value = "";
+      extractSelectedDem();
+    }
+
+    function updateDemControls(payload) {
+      const slider = document.getElementById("dem-crest-slider");
+      const min = payload.z_min;
+      const max = Math.max(payload.preview.max_elevation, payload.z_crest ?? payload.spill_elevation_m_ahd);
+      const step = Math.max((max - min) / 1000, 0.000001);
+      slider.min = String(min + step);
+      slider.max = String(Math.max(max, min + step));
+      slider.step = "any";
+      const crest = payload.z_crest ?? payload.spill_elevation_m_ahd;
+      slider.value = String(Math.max(crest, min + step));
+      document.getElementById("dem-crest-value").textContent = Number(slider.value).toFixed(2);
+      slider.disabled = resultsLocked;
+      document.getElementById("dem-base-slider").disabled = resultsLocked;
     }
 
     async function extractSelectedDem() {
@@ -265,21 +318,36 @@
         form.append("file", file);
         if (epsg) form.append("epsg", epsg);
         if (crest) form.append("crest_elevation_m_ahd", crest);
+        form.append("base_slice_pct", document.getElementById("dem-base-slider").value);
+        if (demSeed) {
+          form.append("seed_row", String(demSeed.row));
+          form.append("seed_col", String(demSeed.col));
+        }
         status.textContent = "Extracting DEM…";
         const response = await fetch(apiUrl("/api/basin/extract-dem"), {
           method: "POST", headers: await authHeaders(), body: form,
         });
         const payload = await response.json();
-        if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : `DEM extraction failed (HTTP ${response.status}).`);
         if (revision !== demRevision) return;
+        if (!response.ok) {
+          if (payload.detail?.preview) {
+            demPreview = payload.detail.preview;
+            updateDemControls(payload.detail);
+            updateSceneFromInputs();
+          }
+          throw new Error(typeof payload.detail === "string" ? payload.detail
+            : payload.detail?.message || `DEM extraction failed (HTTP ${response.status}).`);
+        }
         demExtraction = payload;
+        demPreview = payload.preview;
+        updateDemControls(payload);
         const summary = document.getElementById("dem-summary");
         summary.textContent =
           `Zmin ${payload.z_min.toFixed(2)} m AHD | Crest ${payload.z_crest.toFixed(2)} m AHD | ` +
           `Zeff ${payload.z_eff.toFixed(2)} m AHD | Max volume ${payload.max_volume_m3.toFixed(2)} m³ | ` +
-          `Equivalent ${payload.length_eq_m.toFixed(2)} × ${payload.width_eq_m.toFixed(2)} m | r ${payload.aspect_ratio.toFixed(3)}`;
+          `Equivalent ${payload.length_eq_m.toFixed(2)} × ${payload.width_eq_m.toFixed(2)} m | r ${payload.aspect_ratio.toFixed(3)} | θ ${payload.orientation_deg.toFixed(1)}°`;
         status.textContent = payload.z_crest > payload.spill_elevation_m_ahd
-          ? `Warning: crest exceeds the lowest grid perimeter (${payload.spill_elevation_m_ahd.toFixed(2)} m AHD); verify the DEM boundary.`
+          ? `Warning: crest exceeds the connected spill elevation (${payload.spill_elevation_m_ahd.toFixed(2)} m AHD); external terrain may be included.`
           : "DEM extracted.";
         refreshStagePreview();
       } catch (e) {
@@ -1099,6 +1167,7 @@ async function runSimulation() {
     body.basin_max_depth_m = null;
     if (geometryMode === "dem") {
       body.effective_floor_m_ahd = stageGeometry.effectiveFloor;
+      body.hantush_area_m2 = stageGeometry.hantushArea;
       body.basin_side_infil_enabled = true;
     }
   }
@@ -1410,6 +1479,8 @@ function setInputsLocked(locked) {
     });
     sidebar.classList.toggle("inputs-locked", locked);
   }
+  document.getElementById("dem-crest-slider").disabled = locked || !demPreview;
+  document.getElementById("dem-base-slider").disabled = locked || !demPreview;
   const lockBar = document.getElementById("results-lock-bar");
   if (lockBar) lockBar.style.display = locked ? "flex" : "none";
 }
@@ -1822,6 +1893,7 @@ async function runCloggingAnalysis() {
         stage_storage: lastSimRequest.stage_storage || [],
         aspect_ratio: lastSimRequest.aspect_ratio || 1.5,
         effective_floor_m_ahd: lastSimRequest.effective_floor_m_ahd ?? null,
+        hantush_area_m2: lastSimRequest.hantush_area_m2 ?? null,
         initial_moisture_deficit: lastSimRequest.initial_moisture_deficit,
         capillary_suction_head_m: lastSimRequest.capillary_suction_head_m,
         specific_yield: lastSimRequest.specific_yield,
@@ -2468,6 +2540,9 @@ function generateReport() {
             ? "DEM-derived stage-storage" : "Stage-storage table");
         kv("Equivalent Hantush L x W", `${stageGeometry.base_length_m.toFixed(2)} m x ${stageGeometry.base_width_m.toFixed(2)} m`);
         kv("Aspect ratio", stageGeometry.aspect_ratio);
+        if (document.getElementById("inp-geometry-mode").value === "dem") {
+            kv("Pseudo-base depth", `${document.getElementById("dem-base-slider").value}%`);
+        }
         kv("Crest elevation", `${stageGeometry.crest_m_ahd.toFixed(2)} m AHD`);
         kv("Maximum depth", `${stageGeometry.max_depth_m.toFixed(2)} m`);
         kv("Maximum storage", `${stageGeometry.max_storage_m3.toFixed(2)} m³`);

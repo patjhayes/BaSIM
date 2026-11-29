@@ -25,6 +25,7 @@ class StageStorageGeometry:
         points: Sequence[StageStoragePoint],
         aspect_ratio: float = 1.5,
         effective_floor_m_ahd: Optional[float] = None,
+        hantush_area_m2: Optional[float] = None,
     ) -> None:
         if len(points) < 2:
             raise ValueError("A stage-storage table needs at least two rows.")
@@ -72,8 +73,14 @@ class StageStorageGeometry:
         rep_area = self.plan_area(rep_depth)
         if rep_area <= 0:
             raise ValueError("Representative plan area must be positive.")
-        self.length_m = math.sqrt(rep_area * aspect_ratio)
-        self.width_m = math.sqrt(rep_area / aspect_ratio)
+        if hantush_area_m2 is None:
+            hantush_area_m2 = rep_area
+        if (not math.isfinite(hantush_area_m2)
+                or not 0 < hantush_area_m2 <= areas[-1]):
+            raise ValueError("Hantush footprint area must be positive and no greater than the crest area.")
+        self.hantush_area_m2 = hantush_area_m2
+        self.length_m = math.sqrt(hantush_area_m2 * aspect_ratio)
+        self.width_m = math.sqrt(hantush_area_m2 / aspect_ratio)
         if effective_floor_m_ahd is None:
             effective_floor_m_ahd = (
                 self.invert_m_ahd + rep_depth - self.storage(rep_depth) / rep_area

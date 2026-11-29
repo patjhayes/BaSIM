@@ -35,10 +35,10 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 
   <!-- BaSIM 2D section + plan module -->
-  <script src="/static/basim-section.js?v=4"></script>
+  <script src="/static/basim-section.js?v=5"></script>
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=18" />
+  <link rel="stylesheet" href="/static/style.css?v=19" />
 </head>
 <body>
 
@@ -226,10 +226,10 @@
         <div id="dem-geometry" style="display:none">
           <p style="font-size:.75rem;color:var(--muted)">Upload a projected metric GeoTIFF or ASCII grid. ASCII grids require an EPSG code. Maximum 5 MB and 500 × 500 cells.</p>
           <div class="field"><label for="dem-epsg">ASCII grid EPSG code</label><input id="dem-epsg" type="number" min="1" step="1" placeholder="e.g. 7850" oninput="invalidateDem()"></div>
-          <div class="field"><label for="dem-crest">Crest elevation (m AHD, optional)</label><input id="dem-crest" type="number" step="any" placeholder="Lowest perimeter elevation" oninput="invalidateDem()"></div>
+          <div class="field"><label for="dem-crest">Crest elevation (m AHD, optional)</label><input id="dem-crest" type="number" step="any" placeholder="Auto-detected spill elevation" oninput="invalidateDem()" onchange="extractSelectedDem()"></div>
           <div id="dem-drop" class="dem-drop" ondragover="demDragOver(event)" ondrop="demDrop(event)">
             <label for="dem-file">Choose or drop a .tif, .tiff, or .asc file</label>
-            <input id="dem-file" type="file" accept=".tif,.tiff,.asc" onchange="extractSelectedDem()">
+            <input id="dem-file" type="file" accept=".tif,.tiff,.asc" onchange="demFileChanged()">
           </div>
           <button type="button" class="btn btn-outline btn-sm" onclick="extractSelectedDem()">Extract / refresh DEM</button>
           <p id="dem-status" role="status" style="font-size:.75rem"></p>
@@ -405,7 +405,16 @@
         <div class="design-preview">
           <div class="preview-pane"><canvas id="section-canvas"></canvas></div>
           <div class="preview-pane"><canvas id="plan-canvas"></canvas></div>
-          <div class="preview-pane" id="dem-preview-pane" style="display:none"><canvas id="dem-canvas"></canvas></div>
+          <div class="preview-pane" id="dem-preview-pane" style="display:none">
+            <canvas id="dem-canvas" onclick="selectDemSeed(event)" title="Click to select the basin seed"></canvas>
+            <div class="dem-preview-controls">
+              <p>Click the heatmap to select a basin seed.</p>
+              <label for="dem-crest-slider">Crest elevation: <output id="dem-crest-value">—</output> m AHD</label>
+              <input id="dem-crest-slider" type="range" disabled oninput="demCrestInput()" onchange="extractSelectedDem()">
+              <label for="dem-base-slider">Pseudo-base depth: <output id="dem-base-value">10</output>%</label>
+              <input id="dem-base-slider" type="range" min="1" max="50" step="1" value="10" disabled oninput="demBaseInput()" onchange="extractSelectedDem()">
+            </div>
+          </div>
         </div>
       </div>
 
@@ -602,6 +611,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=30"></script>
+<script src="/static/app.js?v=31"></script>
 </body>
 </html>

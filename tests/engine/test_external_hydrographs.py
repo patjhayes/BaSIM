@@ -160,12 +160,14 @@ def _stage_storage():
     }
 
 
-def test_stage_storage_api_to_design_and_maintenance():
+@pytest.mark.parametrize("hantush_area", [None, 12])
+def test_stage_storage_api_to_design_and_maintenance(hantush_area):
     payload = {
         **_basin_inputs(), **_stage_storage(),
         "basin_base_length_m": None, "basin_base_width_m": None,
         "basin_side_slope_ratio": None, "basin_max_depth_m": None,
         "design_drain_time_hours": 72,
+        "hantush_area_m2": hantush_area,
         "external_hydrographs": _external_hydrographs(),
     }
     contract = DesignAnalysisRequest.model_validate(payload)
@@ -173,7 +175,7 @@ def test_stage_storage_api_to_design_and_maintenance():
     geometry = result["basin_geometry"]
     assert geometry["stage_storage"][-1]["volume_m3"] == 40
     assert geometry["effective_floor_m_ahd"] == pytest.approx(10.25)
-    assert geometry["base_length_m"] * geometry["base_width_m"] == pytest.approx(20)
+    assert geometry["base_length_m"] * geometry["base_width_m"] == pytest.approx(hantush_area or 20)
     assert result["model_runs"][0]["depth_summary"]["spilled"]
 
     maintenance = CloggingAnalysisRequest.model_validate({
