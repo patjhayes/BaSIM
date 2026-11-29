@@ -176,7 +176,7 @@ header nav a:hover { color: #fff; }
 .row { display: flex; gap: 0.5rem; }
 .row .field { flex: 1; }
 
-.geometry-modes { border: 0; padding: 0; margin: .4rem 0; display: flex; gap: .75rem; }
+.geometry-modes { border: 0; padding: 0; margin: .4rem 0; display: flex; flex-wrap: wrap; gap: .75rem; }
 .geometry-modes legend { font-size: .75rem; margin-bottom: .3rem; }
 .geometry-modes label { font-size: .75rem; }
 .stage-storage-table { width: 100%; table-layout: fixed; font-size: .72rem; }
@@ -184,6 +184,8 @@ header nav a:hover { color: #fff; }
 .stage-storage-table th:last-child { width: 2rem; }
 .stage-storage-table input { width: 100%; min-width: 0; box-sizing: border-box; }
 #stage-csv { width: 100%; box-sizing: border-box; }
+.dem-drop { border: 1px dashed var(--border); border-radius: 6px; padding: .6rem; margin: .4rem 0; font-size: .75rem; }
+.dem-drop input { display: block; width: 100%; margin-top: .4rem; }
 
 .structure-toggle {
   display: grid;

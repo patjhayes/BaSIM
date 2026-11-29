@@ -166,18 +166,41 @@
         length: Math.sqrt(area * ratio), width: Math.sqrt(area / ratio) };
     }
 
-    window.getStageGeometry = stageGeometryFromInputs;
+    let demExtraction = null;
+    let demRevision = 0;
+
+    function activeStageGeometry() {
+      if (document.getElementById("inp-geometry-mode").value !== "dem")
+        return stageGeometryFromInputs();
+      if (!demExtraction) throw new Error("Extract a DEM before running the analysis.");
+      return {
+        rows: demExtraction.stage_storage,
+        completed: demExtraction.stage_storage,
+        ratio: demExtraction.aspect_ratio,
+        invert: demExtraction.z_min,
+        crest: demExtraction.z_crest,
+        effectiveFloor: demExtraction.z_eff,
+        length: demExtraction.length_eq_m,
+        width: demExtraction.width_eq_m,
+      };
+    }
+
+    window.getStageGeometry = activeStageGeometry;
+    window.getDemPreview = () => demExtraction?.preview || null;
 
     function refreshStagePreview() {
       const error = document.getElementById("stage-storage-error");
       if (!error) return;
       try {
-        const geometry = stageGeometryFromInputs();
+        const geometry = activeStageGeometry();
         error.textContent = "";
         document.getElementById("stage-invert-note").textContent =
-          `Table invert: ${geometry.invert.toFixed(2)} m AHD`;
+          `${document.getElementById("inp-geometry-mode").value === "dem" ? "DEM" : "Table"} invert: ${geometry.invert.toFixed(2)} m AHD`;
       } catch (e) {
         error.textContent = e.message;
+        document.getElementById("stage-invert-note").textContent =
+          document.getElementById("inp-geometry-mode").value === "dem"
+            ? "Extract a DEM to determine the invert." : "Enter a valid table to determine the invert.";
       }
       if (typeof updateSceneFromInputs === "function") updateSceneFromInputs();
     }
@@ -188,13 +211,80 @@
     }
 
     function changeGeometryMode() {
-      const stage = document.getElementById("inp-geometry-mode").value === "stage_storage";
-      document.getElementById("trapezoidal-geometry").style.display = stage ? "none" : "";
-      document.getElementById("trapezoidal-slope").style.display = stage ? "none" : "";
-      document.getElementById("stage-storage-geometry").style.display = stage ? "" : "none";
-      document.getElementById("stage-invert-note").style.display = stage ? "" : "none";
-      document.getElementById("inp-surface-lvl").style.display = stage ? "none" : "";
+      const mode = document.getElementById("inp-geometry-mode").value;
+      const irregular = mode !== "trapezoidal";
+      document.getElementById("trapezoidal-geometry").style.display = irregular ? "none" : "";
+      document.getElementById("trapezoidal-slope").style.display = irregular ? "none" : "";
+      document.getElementById("stage-storage-geometry").style.display = mode === "stage_storage" ? "" : "none";
+      document.getElementById("dem-geometry").style.display = mode === "dem" ? "" : "none";
+      document.getElementById("dem-preview-pane").style.display = mode === "dem" ? "" : "none";
+      document.getElementById("stage-invert-note").style.display = irregular ? "" : "none";
+      document.getElementById("inp-surface-lvl").style.display = irregular ? "none" : "";
       refreshStagePreview();
+    }
+
+    function invalidateDem() {
+      demRevision++;
+      demExtraction = null;
+      document.getElementById("dem-summary").textContent = "";
+      document.getElementById("dem-status").textContent = "Select or refresh the DEM to extract geometry.";
+      document.getElementById("stage-invert-note").textContent = "Extract a DEM to determine the invert.";
+      if (typeof updateSceneFromInputs === "function") updateSceneFromInputs();
+    }
+
+    function demDragOver(event) {
+      event.preventDefault();
+    }
+
+    function demDrop(event) {
+      event.preventDefault();
+      if (resultsLocked) return;
+      if (event.dataTransfer.files.length !== 1) {
+        invalidateDem();
+        document.getElementById("dem-status").textContent = "Drop exactly one DEM file.";
+        return;
+      }
+      document.getElementById("dem-file").files = event.dataTransfer.files;
+      extractSelectedDem();
+    }
+
+    async function extractSelectedDem() {
+      invalidateDem();
+      const revision = demRevision;
+      const status = document.getElementById("dem-status");
+      try {
+        const file = document.getElementById("dem-file").files[0];
+        if (!file) throw new Error("Choose a DEM file first.");
+        if (!/\.(tif|tiff|asc)$/i.test(file.name)) throw new Error("Choose a .tif, .tiff, or .asc file.");
+        if (file.size > 5 * 1024 * 1024) throw new Error("DEM exceeds the 5 MB limit.");
+        const epsg = document.getElementById("dem-epsg").value.trim();
+        const crest = document.getElementById("dem-crest").value.trim();
+        if (/\.asc$/i.test(file.name) && (!/^\d+$/.test(epsg) || Number(epsg) <= 0))
+          throw new Error("Enter the projected metric EPSG code for the ASCII grid.");
+        const form = new FormData();
+        form.append("file", file);
+        if (epsg) form.append("epsg", epsg);
+        if (crest) form.append("crest_elevation_m_ahd", crest);
+        status.textContent = "Extracting DEM…";
+        const response = await fetch(apiUrl("/api/basin/extract-dem"), {
+          method: "POST", headers: await authHeaders(), body: form,
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : `DEM extraction failed (HTTP ${response.status}).`);
+        if (revision !== demRevision) return;
+        demExtraction = payload;
+        const summary = document.getElementById("dem-summary");
+        summary.textContent =
+          `Zmin ${payload.z_min.toFixed(2)} m AHD | Crest ${payload.z_crest.toFixed(2)} m AHD | ` +
+          `Zeff ${payload.z_eff.toFixed(2)} m AHD | Max volume ${payload.max_volume_m3.toFixed(2)} m³ | ` +
+          `Equivalent ${payload.length_eq_m.toFixed(2)} × ${payload.width_eq_m.toFixed(2)} m | r ${payload.aspect_ratio.toFixed(3)}`;
+        status.textContent = payload.z_crest > payload.spill_elevation_m_ahd
+          ? `Warning: crest exceeds the lowest grid perimeter (${payload.spill_elevation_m_ahd.toFixed(2)} m AHD); verify the DEM boundary.`
+          : "DEM extracted.";
+        refreshStagePreview();
+      } catch (e) {
+        if (revision === demRevision) status.textContent = e.message;
+      }
     }
 
     function importStageCsv() {
@@ -253,8 +343,8 @@
       const typeSelect = document.getElementById("inp-structure-type");
       const type = typeSelect.value;
       let geometry = null;
-      if (document.getElementById("inp-geometry-mode").value === "stage_storage") {
-        try { geometry = stageGeometryFromInputs(); }
+      if (document.getElementById("inp-geometry-mode").value !== "trapezoidal") {
+        try { geometry = activeStageGeometry(); }
         catch (e) { alert(e.message); return; }
       }
       const invertAHD = geometry ? geometry.invert : (parseFloat(document.getElementById("inp-surface-lvl").value) || 10.0);
@@ -928,9 +1018,10 @@ async function runSimulation() {
   }
 
   let stageGeometry = null;
-  if (document.getElementById("inp-geometry-mode").value === "stage_storage") {
+  const geometryMode = document.getElementById("inp-geometry-mode").value;
+  if (geometryMode !== "trapezoidal") {
     try {
-      stageGeometry = stageGeometryFromInputs();
+      stageGeometry = activeStageGeometry();
       if (Number(document.getElementById("inp-design-gwl").value) >= stageGeometry.effectiveFloor)
         throw new Error("Design groundwater level must be below the effective basin floor.");
     } catch (e) {
@@ -1006,6 +1097,10 @@ async function runSimulation() {
     body.basin_base_width_m = null;
     body.basin_side_slope_ratio = null;
     body.basin_max_depth_m = null;
+    if (geometryMode === "dem") {
+      body.effective_floor_m_ahd = stageGeometry.effectiveFloor;
+      body.basin_side_infil_enabled = true;
+    }
   }
 
   // Keep the exact design request so the clogging assessment can reuse it
@@ -1726,6 +1821,7 @@ async function runCloggingAnalysis() {
         geometry_mode: lastSimRequest.geometry_mode || "trapezoidal",
         stage_storage: lastSimRequest.stage_storage || [],
         aspect_ratio: lastSimRequest.aspect_ratio || 1.5,
+        effective_floor_m_ahd: lastSimRequest.effective_floor_m_ahd ?? null,
         initial_moisture_deficit: lastSimRequest.initial_moisture_deficit,
         capillary_suction_head_m: lastSimRequest.capillary_suction_head_m,
         specific_yield: lastSimRequest.specific_yield,
@@ -2368,7 +2464,8 @@ function generateReport() {
     // ── 5. Geometry: cross-section + plan ──
     heading("5. Basin Geometry - Section & Plan");
     if (stageGeometry) {
-        kv("Geometry mode", "Stage-storage table");
+        kv("Geometry mode", document.getElementById("inp-geometry-mode").value === "dem"
+            ? "DEM-derived stage-storage" : "Stage-storage table");
         kv("Equivalent Hantush L x W", `${stageGeometry.base_length_m.toFixed(2)} m x ${stageGeometry.base_width_m.toFixed(2)} m`);
         kv("Aspect ratio", stageGeometry.aspect_ratio);
         kv("Crest elevation", `${stageGeometry.crest_m_ahd.toFixed(2)} m AHD`);
@@ -2386,10 +2483,15 @@ function generateReport() {
     image(_canvasImage("plan-canvas"), stageGeometry
         ? "Stage-area and stage-storage curves; each horizontal axis spans its own maximum."
         : "Plan (top-down): base footprint, top-of-batter outline & structures.", contentW * 0.7);
+    if (stageGeometry && document.getElementById("inp-geometry-mode").value === "dem") {
+        image(_canvasImage("dem-canvas"), "DEM elevation preview (downsampled).", contentW * 0.7);
+    }
     if (stageGeometry) {
-        table(["Elevation (m AHD)", "Area (m²)", "Volume (m³)"],
+        const hasWettedArea = stageGeometry.stage_storage.every(row => row.wetted_area_m2 != null);
+        table(["Elevation (m AHD)", "Area (m²)", "Volume (m³)", ...(hasWettedArea ? ["Wetted area (m²)"] : [])],
             stageGeometry.stage_storage.map(row => [
                 row.elevation_m_ahd.toFixed(3), row.area_m2.toFixed(3), row.volume_m3.toFixed(3),
+                ...(hasWettedArea ? [row.wetted_area_m2.toFixed(3)] : []),
             ]));
     }
 

@@ -35,10 +35,10 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 
   <!-- BaSIM 2D section + plan module -->
-  <script src="/static/basim-section.js?v=3"></script>
+  <script src="/static/basim-section.js?v=4"></script>
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=17" />
+  <link rel="stylesheet" href="/static/style.css?v=18" />
 </head>
 <body>
 
@@ -195,6 +195,7 @@
           <legend>Geometry mode</legend>
           <label><input type="radio" name="geometry-mode" value="trapezoidal" checked onchange="setGeometryMode(this.value)"> Trapezoidal</label>
           <label><input type="radio" name="geometry-mode" value="stage_storage" onchange="setGeometryMode(this.value)"> Stage-Storage Table</label>
+          <label><input type="radio" name="geometry-mode" value="dem" onchange="setGeometryMode(this.value)"> DEM Upload</label>
           <input type="hidden" id="inp-geometry-mode" value="trapezoidal">
         </fieldset>
         <div id="trapezoidal-geometry">
@@ -221,6 +222,18 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="importStageCsv()">Import pasted CSV</button>
           <div class="field"><label for="stage-csv-file">Upload CSV</label><input id="stage-csv-file" type="file" accept=".csv,text/csv" onchange="uploadStageCsv(this)"></div>
           <p id="stage-storage-error" role="status" style="font-size:.75rem;color:#b91c1c"></p>
+        </div>
+        <div id="dem-geometry" style="display:none">
+          <p style="font-size:.75rem;color:var(--muted)">Upload a projected metric GeoTIFF or ASCII grid. ASCII grids require an EPSG code. Maximum 5 MB and 500 × 500 cells.</p>
+          <div class="field"><label for="dem-epsg">ASCII grid EPSG code</label><input id="dem-epsg" type="number" min="1" step="1" placeholder="e.g. 7850" oninput="invalidateDem()"></div>
+          <div class="field"><label for="dem-crest">Crest elevation (m AHD, optional)</label><input id="dem-crest" type="number" step="any" placeholder="Lowest perimeter elevation" oninput="invalidateDem()"></div>
+          <div id="dem-drop" class="dem-drop" ondragover="demDragOver(event)" ondrop="demDrop(event)">
+            <label for="dem-file">Choose or drop a .tif, .tiff, or .asc file</label>
+            <input id="dem-file" type="file" accept=".tif,.tiff,.asc" onchange="extractSelectedDem()">
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="extractSelectedDem()">Extract / refresh DEM</button>
+          <p id="dem-status" role="status" style="font-size:.75rem"></p>
+          <div id="dem-summary" style="font-size:.75rem"></div>
         </div>
         <div class="row" id="trapezoidal-slope">
           <div class="field">
@@ -385,12 +398,14 @@
       <div class="card design-preview-card" id="design-preview-card">
         <h3 style="margin-bottom:.5rem">📐 Design Preview</h3>
         <p style="font-size:.75rem;color:var(--muted);margin-bottom:.6rem">
-          Live section and plan, or equivalent section and stage curves for a
-          stage-storage table. After a run, the section shows peak ponded and mound levels.
+          Live section and plan, or equivalent section and stage curves for irregular
+          geometry. DEM uploads also show an elevation preview. After a run, the
+          section shows peak ponded and mound levels.
         </p>
         <div class="design-preview">
           <div class="preview-pane"><canvas id="section-canvas"></canvas></div>
           <div class="preview-pane"><canvas id="plan-canvas"></canvas></div>
+          <div class="preview-pane" id="dem-preview-pane" style="display:none"><canvas id="dem-canvas"></canvas></div>
         </div>
       </div>
 
@@ -587,6 +602,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=29"></script>
+<script src="/static/app.js?v=30"></script>
 </body>
 </html>

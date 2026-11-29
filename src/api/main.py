@@ -13,6 +13,7 @@ import requests
 from src.api.billing import router as billing_router
 from src.api.legal import router as legal_router
 from src.api.routes.analyses import router as analyses_router
+from src.api.routes.basin import router as basin_router
 from src.api.routes.jobs import router as jobs_router
 
 
@@ -42,6 +43,7 @@ app.add_middleware(
 app.include_router(billing_router, prefix="/api/billing")
 app.include_router(legal_router)
 app.include_router(analyses_router)
+app.include_router(basin_router)
 app.include_router(jobs_router)
 
 

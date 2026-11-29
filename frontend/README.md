@@ -37,3 +37,10 @@ rule. Storage above the crest uses a vertical-wall extension at the crest area.
 The effective floor is estimated at half depth from elevation, storage and
 plan area; the equivalent rectangle uses the specified aspect ratio. The
 section is schematic, not a reconstruction of the basin's shape.
+
+DEM upload extracts a stage-storage table and a mid-depth PCA equivalent
+rectangle using the backend's `rasterio==1.4.3` dependency. GeoTIFFs need an
+embedded projected metre CRS; ASCII grids require a projected metre EPSG code.
+The limits are 5 MB and 500 by 500 cells. The default crest is the lowest
+valid perimeter elevation (including nodata boundaries); verify the boundary
+when specifying a higher crest. The heatmap is downsampled for display only.

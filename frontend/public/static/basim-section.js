@@ -121,7 +121,7 @@ function _drawSection() {
   const canvas = document.getElementById("section-canvas");
   if (!canvas) return;
   const { ctx, w, h } = _setupCanvas(canvas, 320);
-  if (document.getElementById("inp-geometry-mode")?.value === "stage_storage") {
+  if (document.getElementById("inp-geometry-mode")?.value !== "trapezoidal") {
     _drawStagePreview(ctx, w, h, false);
     return;
   }
@@ -366,7 +366,7 @@ function _drawPlan() {
   const canvas = document.getElementById("plan-canvas");
   if (!canvas) return;
   const { ctx, w, h } = _setupCanvas(canvas, 320);
-  if (document.getElementById("inp-geometry-mode")?.value === "stage_storage") {
+  if (document.getElementById("inp-geometry-mode")?.value !== "trapezoidal") {
     _drawStagePreview(ctx, w, h, true);
     return;
   }
@@ -414,7 +414,7 @@ function _drawStagePreview(ctx, w, h, curves) {
     } catch (e) {
       ctx.fillStyle = SEC_INK;
       ctx.font = "12px sans-serif";
-      ctx.fillText("Enter a valid stage-storage table to preview.", 12, 30);
+      ctx.fillText("Enter a valid table or extract a DEM to preview.", 12, 30);
       return;
     }
     ctx.font = "600 11px sans-serif";
@@ -477,6 +477,38 @@ function _drawStagePreview(ctx, w, h, curves) {
       line(pond, "#0891b2", "Peak pond");
       line(mound, "#7c3aed", "Peak mound");
     }
+}
+
+function _drawDemHeatmap() {
+  if (document.getElementById("inp-geometry-mode")?.value !== "dem") return;
+  const canvas = document.getElementById("dem-canvas");
+  if (!canvas) return;
+  const { ctx, w, h } = _setupCanvas(canvas, 320);
+  ctx.fillStyle = SEC_SKY;
+  ctx.fillRect(0, 0, w, h);
+  ctx.font = "600 11px sans-serif";
+  ctx.fillStyle = SEC_INK;
+  ctx.fillText("DEM elevation preview (downsampled)", 12, 16);
+  const preview = window.getDemPreview?.();
+  if (!preview) {
+    ctx.font = "12px sans-serif";
+    ctx.fillText("Extract a DEM to preview elevations.", 12, 30);
+    return;
+  }
+  const grid = preview.elevations;
+  const rows = grid.length, cols = grid[0].length;
+  const scale = Math.min((w - 30) / cols, (h - 65) / rows);
+  const left = (w - cols * scale) / 2, top = 27;
+  const range = preview.max_elevation - preview.min_elevation;
+  grid.forEach((row, i) => row.forEach((value, j) => {
+    if (value === null) return;
+    const t = range > 0 ? (value - preview.min_elevation) / range : 0;
+    ctx.fillStyle = `rgb(${Math.round(30 + 205 * t)}, ${Math.round(100 + 75 * t)}, ${Math.round(175 - 140 * t)})`;
+    ctx.fillRect(left + j * scale, top + i * scale, Math.ceil(scale), Math.ceil(scale));
+  }));
+  ctx.font = "10px sans-serif";
+  ctx.fillStyle = SEC_INK;
+  ctx.fillText(`Elevation: ${preview.min_elevation.toFixed(2)}–${preview.max_elevation.toFixed(2)} m AHD`, 12, h - 12);
 }
 
 function _drawPlanOutline(ctx, w, g, T, halfTopL, halfTopW, pad) {
@@ -579,6 +611,7 @@ function updateSceneFromInputs() {
   try {
     _drawSection();
     _drawPlan();
+    _drawDemHeatmap();
   } catch (e) {
     console.warn("2D section/plan draw failed:", e);
   }
