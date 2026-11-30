@@ -40,7 +40,7 @@ class CatchmentInput(BaseModel):
 
 
 def timeseries_to_dict(timeseries: SoakwellTimeSeries) -> dict:
-    return {
+    result = {
         "timestep_minutes": timeseries.timestep_minutes,
         "time_minutes": timeseries.time_minutes,
         "cumulative_inflow_m3": [
@@ -73,6 +73,14 @@ def timeseries_to_dict(timeseries: SoakwellTimeSeries) -> dict:
         "selected_model": timeseries.selected_model,
         "model_selection_reason": timeseries.model_selection_reason,
     }
+    if timeseries.initial_storage_m3 > 0 or timeseries.groundwater_connected:
+        result.update({
+            "initial_storage_m3": timeseries.initial_storage_m3,
+            "equilibrium_depth_m": timeseries.equilibrium_depth_m,
+            "equilibrium_storage_m3": timeseries.equilibrium_storage_m3,
+            "groundwater_connected": timeseries.groundwater_connected,
+        })
+    return result
 
 
 def summarise_timeseries(
@@ -97,13 +105,13 @@ def summarise_timeseries(
 
     drain_end_minutes = storm_end_minutes
     for index in range(len(timeseries.time_minutes) - 1, -1, -1):
-        if timeseries.depth_m[index] > 1e-6:
+        if _above_equilibrium(timeseries, index):
             drain_end_minutes = timeseries.time_minutes[index]
             if index + 1 < len(timeseries.time_minutes):
                 drain_end_minutes = timeseries.time_minutes[index + 1]
             break
 
-    return {
+    result = {
         "critical_duration_minutes": critical_duration_minutes,
         "critical_pattern_rank": critical_pattern_rank,
         "peak_depth_m": round(peak_depth, 4),
@@ -117,6 +125,18 @@ def summarise_timeseries(
         "spilled": spilled,
         "peak_mound_height_m": round(peak_mound, 4),
     }
+    if timeseries.initial_storage_m3 > 0 or timeseries.groundwater_connected:
+        result["reached_equilibrium"] = bool(
+            timeseries.storage_volume_m3
+            and timeseries.storage_volume_m3[-1] <= timeseries.equilibrium_storage_m3 + 1e-6
+        )
+    return result
+
+
+def _above_equilibrium(timeseries: SoakwellTimeSeries, index: int) -> bool:
+    if timeseries.equilibrium_depth_m > 0:
+        return timeseries.storage_volume_m3[index] > timeseries.equilibrium_storage_m3 + 1e-6
+    return timeseries.depth_m[index] > 1e-6
 
 
 def _drain_time_minutes(
@@ -125,7 +145,7 @@ def _drain_time_minutes(
 ) -> float:
     drain_end = float(duration_minutes)
     for index in range(len(timeseries.time_minutes) - 1, -1, -1):
-        if timeseries.depth_m[index] > 1e-6:
+        if _above_equilibrium(timeseries, index):
             drain_end = timeseries.time_minutes[index]
             if index + 1 < len(timeseries.time_minutes):
                 drain_end = timeseries.time_minutes[index + 1]

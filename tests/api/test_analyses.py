@@ -197,7 +197,7 @@ def test_stage_storage_submission_validates_before_dispatch(monkeypatch):
         "design_gwl_m_ahd": 7,
     }
     with TestClient(app) as client:
-        rejected = client.post("/api/analyses/design", json={**payload, "design_gwl_m_ahd": 10.25})
+        rejected = client.post("/api/analyses/design", json={**payload, "design_gwl_m_ahd": 12})
         assert rejected.status_code == 422
         assert store.created is None
         dispatch.assert_not_called()
@@ -206,6 +206,30 @@ def test_stage_storage_submission_validates_before_dispatch(monkeypatch):
     assert store.created["payload"]["geometry_mode"] == "stage_storage"
     assert store.created["payload"]["stage_storage"][1]["volume_m3"] is None
     dispatch.assert_called_once()
+
+
+def test_standing_water_submission_reaches_worker(monkeypatch):
+    app = FastAPI()
+    app.include_router(analyses.router)
+    store = SubmissionStore()
+    app.dependency_overrides[analyses.require_current_eula] = lambda: {
+        "id": "test-user", "email": "engineer@agency.gov.au"
+    }
+    app.dependency_overrides[analyses.job_store_dependency] = lambda: store
+    dispatch = Mock()
+    monkeypatch.setattr(analyses.celery_app, "send_task", dispatch)
+    payload = {
+        "geometry_mode": "stage_storage",
+        "stage_storage": [{"elevation_m_ahd": 10, "area_m2": 10},
+                          {"elevation_m_ahd": 12, "area_m2": 30}],
+        "design_gwl_m_ahd": 10.5, "initial_depth_m": 0.75,
+    }
+    with TestClient(app) as client:
+        assert client.post("/api/analyses/design", json=payload).status_code == 202
+        assert store.created["payload"]["initial_depth_m"] == 0.75
+        assert dispatch.call_args.kwargs["args"][1]["design_gwl_m_ahd"] == 10.5
+        assert client.post("/api/analyses/design", json={**payload, "initial_depth_m": 2.1}).status_code == 422
+        assert client.post("/api/analyses/design", json={**payload, "design_gwl_m_ahd": 12}).status_code == 422
 
 
 @pytest.mark.parametrize("mode", ["uniform", "base_only", "separate"])

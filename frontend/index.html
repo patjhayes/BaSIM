@@ -240,6 +240,9 @@
             <label>Side Slope (1:X)</label>
             <input type="number" id="inp-basin-side-slope" value="4" step="0.1" min="0.5" />
           </div>
+          <h4 style="font-size:.82rem;color:var(--primary);margin-top:1rem">Initial Conditions</h4>
+          <div class="field"><label for="inp-initial-depth">Initial Water Depth (m)</label><input id="inp-initial-depth" type="number" value="0" min="0" step="any"></div>
+          <div id="groundwater-connected-notice" role="status" style="display:none;font-size:.78rem;color:#1e40af;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:.5rem .7rem;margin-bottom:.7rem"></div>
           <div class="field">
             <label>Max Depth (m)</label>
             <input type="number" id="inp-basin-depth" value="1.2" step="0.1" min="0.1" />
@@ -648,6 +651,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=34"></script>
+<script src="/static/app.js?v=35"></script>
 </body>
 </html>

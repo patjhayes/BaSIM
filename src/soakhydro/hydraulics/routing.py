@@ -90,6 +90,7 @@ def route_through_basin(
     clogging_mode: Literal["uniform", "base_only", "separate"] = "uniform",
     batter_clogged_k_m_per_day: Optional[float] = None,
     batter_clogged_thickness_m: Optional[float] = None,
+    initial_depth_m: float = 0.0,
 ) -> SoakwellTimeSeries:
     if clogging_mode not in ("uniform", "base_only", "separate"):
         raise ValueError("Invalid clogging mode.")
@@ -135,10 +136,19 @@ def route_through_basin(
         else None
     )
 
+    if not math.isfinite(initial_depth_m) or not 0 <= initial_depth_m <= max_depth_m:
+        raise ValueError("Initial water depth must be finite and between zero and the basin maximum depth.")
+    if design_gwl_m_ahd >= surface_level_m_ahd + max_depth_m:
+        raise ValueError("Design groundwater level must be below the basin crest.")
     floor_level = geometry.effective_floor_m_ahd if geometry is not None else surface_level_m_ahd
-    if design_gwl_m_ahd >= floor_level:
-        raise ValueError("Design groundwater level must be below the effective basin floor.")
     depth_to_groundwater_m = max(0.0, floor_level - design_gwl_m_ahd)
+    equilibrium_depth = max(0.0, design_gwl_m_ahd - surface_level_m_ahd)
+    starting_depth = max(initial_depth_m, equilibrium_depth)
+    equilibrium_storage = (geometry.storage(equilibrium_depth) if geometry is not None else
+                           basin_storage_m3_at_depth(base_length_m, base_width_m, side_slope_ratio, equilibrium_depth))
+    initial_storage = (geometry.storage(starting_depth) if geometry is not None else
+                       basin_storage_m3_at_depth(base_length_m, base_width_m, side_slope_ratio, starting_depth))
+    standing_water_mode = starting_depth > 0.0 or depth_to_groundwater_m <= 1e-9
     aquifer_thickness_m = max(0.1, design_gwl_m_ahd - base_aquifer_level_m_ahd)
     engine = GAH3D_Basin(
         Ks=adjusted_vertical_k_m_per_s,
@@ -168,7 +178,7 @@ def route_through_basin(
     cumulative_inflow = 0.0
     cumulative_infiltration = 0.0
     cumulative_structure_outflow = 0.0
-    stored = 0.0
+    stored = initial_storage
 
     structures = []
     for structure_input in hydraulic_structures or []:
@@ -192,8 +202,21 @@ def route_through_basin(
     structure_outflow_m3: list[float] = []
     cumulative_structure_outflow_m3: list[float] = []
 
+    if starting_depth > 0:
+        time_minutes.append(0.0)
+        cumulative_inflow_m3.append(0.0)
+        storage_volume_m3.append(round(stored, 6))
+        depth_m.append(round(starting_depth, 4))
+        cumulative_infiltration_m3.append(0.0)
+        cumulative_overflow_m3.append(0.0)
+        spill_flag.append(False)
+        mound_height_m.append(0.0)
+        infiltration_rate_m_per_day.append(0.0)
+        structure_outflow_m3.append(0.0)
+        cumulative_structure_outflow_m3.append(0.0)
+
     for step in range(total_steps):
-        elapsed_minutes = step * hydrograph.timestep_minutes
+        elapsed_minutes = (step + (1 if starting_depth > 0 else 0)) * hydrograph.timestep_minutes
         inflow_rate = hydrograph.discharge_cms[step] if step < storm_steps else 0.0
         inflow_volume = inflow_rate * dt_s
 
@@ -207,18 +230,38 @@ def route_through_basin(
 
         base_area = base_length_m * base_width_m
         available = stored + inflow_volume
-        available_depth = available / base_area if base_area > 0 else 0.0
+        available_depth = (
+            (max(0.0, available - equilibrium_storage) if standing_water_mode else available) / base_area
+            if base_area > 0 else 0.0
+        )
+        ponding_head = max(0.0, depth_before - equilibrium_depth)
+        mound_fits_surface = None
+        if depth_to_groundwater_m <= 1e-9:
+            def mound_fits_surface(flux, mound):
+                depth = equilibrium_depth + mound
+                mound_storage = (geometry.storage(depth) if geometry is not None else
+                                 basin_storage_m3_at_depth(base_length_m, base_width_m, side_slope_ratio, depth))
+                return available - flux * base_area * dt_s >= mound_storage - 1e-9
         if geometry is None:
-            infiltration_flux = engine.step(dt_s, depth_before, available_depth)
+            infiltration_flux = engine.step(dt_s, ponding_head, available_depth,
+                                            limit_available_to_base=standing_water_mode,
+                                            mound_fits_surface=mound_fits_surface)
         else:
             area = (geometry.wetted_area(depth_before) if basin_side_infil_enabled
                     else geometry.plan_area(depth_before))
-            infiltration_flux = engine.step(dt_s, depth_before, available_depth, area)
+            infiltration_flux = engine.step(dt_s, ponding_head, available_depth, area,
+                                            limit_available_to_base=standing_water_mode,
+                                            mound_fits_surface=mound_fits_surface)
         infiltration_volume = infiltration_flux * base_area * dt_s
         stored = available - infiltration_volume
 
         structure_outflow_volume = 0.0
         if structures:
+            minimum_storage = equilibrium_storage
+            if depth_to_groundwater_m <= 1e-9:
+                mound_depth = equilibrium_depth + engine.H_m
+                minimum_storage = (geometry.storage(mound_depth) if geometry is not None else
+                                   basin_storage_m3_at_depth(base_length_m, base_width_m, side_slope_ratio, mound_depth))
             depth_after_infiltration = geometry.depth(stored) if geometry is not None else basin_depth_m_from_storage(
                 storage_m3=stored,
                 base_length_m=base_length_m,
@@ -230,7 +273,7 @@ def route_through_basin(
                 structures=structures,
                 water_depth_m=depth_after_infiltration,
                 dt_s=dt_s,
-                available_storage_m3=max(stored, 0.0),
+                available_storage_m3=max(stored - minimum_storage, 0.0),
             )
             stored -= structure_outflow_volume
         cumulative_structure_outflow += structure_outflow_volume
@@ -260,7 +303,8 @@ def route_through_basin(
             round(cumulative_structure_outflow, 6)
         )
 
-        if step >= storm_steps and stored < 1e-9:
+        drained = ((stored - equilibrium_storage) < 1e-6 if standing_water_mode else stored < 1e-9)
+        if step >= storm_steps and drained:
             time_since_storm_end = elapsed_minutes - (
                 storm_steps * hydrograph.timestep_minutes
             )
@@ -280,6 +324,12 @@ def route_through_basin(
             f"{geometry.length_m:.2f} x {geometry.width_m:.2f} m, "
             f"and GWD={depth_to_groundwater_m:.2f} m."
         )
+    if initial_depth_m > 0:
+        reason += f" Initial water depth={starting_depth:.2f} m."
+    if depth_to_groundwater_m <= 1e-9:
+        reason += f" Groundwater-connected equilibrium depth={equilibrium_depth:.2f} m above invert."
+    elif equilibrium_depth > 0:
+        reason += f" Ambient standing-water depth={equilibrium_depth:.2f} m above invert; effective floor remains above groundwater."
     if (
         use_clogged_layer
         and clogged_k_m_per_day is not None
@@ -315,4 +365,8 @@ def route_through_basin(
         cumulative_structure_outflow_m3=cumulative_structure_outflow_m3,
         selected_model="green_ampt_hantush",
         model_selection_reason=reason,
+        initial_storage_m3=initial_storage,
+        equilibrium_depth_m=equilibrium_depth,
+        equilibrium_storage_m3=equilibrium_storage,
+        groundwater_connected=depth_to_groundwater_m <= 1e-9,
     )

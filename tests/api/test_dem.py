@@ -47,8 +47,9 @@ def test_dem_endpoint_validates_and_returns_geometry():
     assert geometry.effective_floor_m_ahd == result["z_eff"]
     assert geometry.length_m == pytest.approx(result["length_eq_m"])
     assert geometry.wetted_area(4) == result["stage_storage"][-1]["wetted_area_m2"]
-    with pytest.raises(ValidationError, match="below the effective basin floor"):
-        BasinGeometryRequest(**inputs, design_gwl_m_ahd=result["z_eff"])
+    BasinGeometryRequest(**inputs, design_gwl_m_ahd=result["z_eff"])
+    with pytest.raises(ValidationError, match="below the basin crest"):
+        BasinGeometryRequest(**inputs, design_gwl_m_ahd=result["z_crest"])
 
 
 def test_dem_endpoint_requires_eula_and_enforces_file_limit():

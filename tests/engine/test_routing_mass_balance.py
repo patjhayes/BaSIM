@@ -168,14 +168,14 @@ def test_irregular_groundwater_scope_uses_effective_floor():
     )
     ts = _route(_synthetic_hydrograph(n_steps=2), geometry=geometry)
     assert ts.time_minutes
-    with pytest.raises(ValueError, match="groundwater"):
-        _route(
-            _synthetic_hydrograph(n_steps=2),
-            geometry=StageStorageGeometry(
-                [StageStoragePoint(6, 10), StageStoragePoint(10, 10)],
-                effective_floor_m_ahd=7,
-            ),
-        )
+    connected = _route(
+        _synthetic_hydrograph(n_steps=2),
+        geometry=StageStorageGeometry(
+            [StageStoragePoint(6, 10), StageStoragePoint(10, 10)],
+            effective_floor_m_ahd=7,
+        ),
+    )
+    assert connected.equilibrium_depth_m == 1
 
 
 @pytest.mark.parametrize("irregular", [False, True])

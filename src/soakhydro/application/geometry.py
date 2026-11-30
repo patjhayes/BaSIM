@@ -28,6 +28,7 @@ class BasinGeometryRequest(BaseModel):
     basin_max_depth_m: Optional[float] = Field(None, gt=0)
     surface_level_m_ahd: float = Field(10.0, allow_inf_nan=False)
     design_gwl_m_ahd: float = Field(7.0, allow_inf_nan=False)
+    initial_depth_m: float = Field(0.0, ge=0, allow_inf_nan=False)
 
     def stage_geometry(self) -> Optional[StageStorageGeometry]:
         if self.geometry_mode == "trapezoidal":
@@ -60,11 +61,17 @@ class BasinGeometryRequest(BaseModel):
             missing = [name for name in required if getattr(self, name) is None]
             if missing:
                 raise ValueError(f"Missing basin inputs: {', '.join(missing)}")
-            floor = self.surface_level_m_ahd
+            invert = self.surface_level_m_ahd
+            max_depth = self.basin_max_depth_m
         else:
-            floor = geometry.effective_floor_m_ahd
-        if self.design_gwl_m_ahd >= floor:
-            raise ValueError("Design groundwater level must be below the effective basin floor.")
+            invert = geometry.invert_m_ahd
+            max_depth = geometry.max_depth_m
+        if max_depth is None:
+            raise ValueError("Basin maximum depth is required.")
+        if self.initial_depth_m > max_depth:
+            raise ValueError("Initial water depth must not exceed the basin maximum depth.")
+        if self.design_gwl_m_ahd >= invert + max_depth:
+            raise ValueError("Design groundwater level must be below the basin crest.")
         return self
 
 

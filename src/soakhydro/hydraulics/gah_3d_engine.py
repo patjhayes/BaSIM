@@ -209,7 +209,9 @@ class GAH3D_Basin:
         z_wf = F_old / dtheta if dtheta > 0 else 0.0
 
         # ---- 1. Green-Ampt potential flux (descending front) ----------------
-        if z_wf >= L:
+        if L <= 1e-9:
+            fp = self.Ks if h > self.H_m else 0.0
+        elif z_wf >= L:
             # Saturated connection: the mound throttles via the Darcy gradient
             # from the ponded surface through the saturated column to the water
             # table. fp = Ks * (L + h - H_m) / L. (Phase 4 fp_sat, with the
@@ -232,7 +234,8 @@ class GAH3D_Basin:
         return f_potential_base
 
     def step(self, dt, current_ponding_depth, available_water_depth=None,
-             surface_area_m2=None):
+             surface_area_m2=None, limit_available_to_base=False,
+             mound_fits_surface=None):
         """
         Advance the simulation by one time step.
 
@@ -252,6 +255,9 @@ class GAH3D_Basin:
         surface_area_m2 : Optional infiltrating area for a fixed equivalent
             rectangle. The potential flux is scaled to its reference area
             before applying the available-water and mound limits.
+        limit_available_to_base : Enforce the water limit after footprint scaling.
+        mound_fits_surface : For a connected sump, tests whether the surface
+            volume remaining after a base-area flux can contain a given mound.
 
         Returns:
         f_actual_base : Actual infiltration flux (m/s) per unit BASE area,
@@ -274,10 +280,12 @@ class GAH3D_Basin:
         L = self.D_gw                       # static water-table depth (phase 4 "L")
         F_old = self.F                      # cumulative infiltration (phase 4 "F")
         z_wf = F_old / dtheta if dtheta > 0 else 0.0
-        col_capacity = L * dtheta           # FIXED vadose capacity (phase 4)
+        col_capacity = 0.0 if L <= 1e-9 else L * dtheta
 
         # ---- 1. Green-Ampt potential flux (descending front) ----------------
-        if z_wf >= L:
+        if L <= 1e-9:
+            fp = self.Ks if h > self.H_m else 0.0
+        elif z_wf >= L:
             # Saturated connection: the mound throttles via the Darcy gradient
             # from the ponded surface through the saturated column to the water
             # table. fp = Ks * (L + h - H_m) / L. (Phase 4 fp_sat, with the
@@ -300,7 +308,7 @@ class GAH3D_Basin:
             f_avail = available_water_depth / dt
         else:
             f_avail = h / dt if h > 0 else 0.0
-        if not self.clog_batters or self.k_cl_batter is not None:
+        if limit_available_to_base or L <= 1e-9 or not self.clog_batters or self.k_cl_batter is not None:
             f_avail *= (self.L * self.W) / (L_eff * W_eff)
         f_actual = min(f_potential, f_avail)
 
@@ -308,7 +316,7 @@ class GAH3D_Basin:
         # Before breakthrough (z_wf < L): infiltration first fills the remaining
         # vadose capacity; only the overflow becomes recharge. After
         # breakthrough (z_wf >= L): all infiltration becomes recharge.
-        if z_wf < L:
+        if L > 1e-9 and z_wf < L:
             vol_needed = col_capacity - F_old            # remaining vadose capacity
             vol_infiltrated = f_actual * dt
             if vol_infiltrated > vol_needed:
@@ -337,9 +345,31 @@ class GAH3D_Basin:
         # (alpha * h_pond). Phase 4: mound_target = L + alpha * SH.
         # alpha=0 (default) = peak-preserving hard cap (mound pinned at the
         # basin bottom; recharge damped to the lateral-drainage rate).
-        H_cap = L + self.mound_rise_alpha * h
+        H_cap = h if L <= 1e-9 else L + self.mound_rise_alpha * h
 
-        if H_tent > H_cap:
+        if L <= 1e-9 and mound_fits_surface is not None:
+            past_sum = np.sum(np.array(self.R_history) * kernel[:-1]) if self.R_history else 0.0
+            area_ratio = (L_eff * W_eff) / (self.L * self.W)
+
+            def mound_for(recharge):
+                return (past_sum + recharge * kernel[-1]) * dt / self.Sy
+
+            if not mound_fits_surface(0.0, mound_for(0.0)):
+                raise ValueError("Surface water is below the existing groundwater mound.")
+            if mound_fits_surface(w_tent * area_ratio, H_tent):
+                R = w_tent
+            else:
+                lower, upper = 0.0, w_tent
+                for _ in range(40):
+                    mid = (lower + upper) / 2.0
+                    if mound_fits_surface(mid * area_ratio, mound_for(mid)):
+                        lower = mid
+                    else:
+                        upper = mid
+                R = lower
+            f_actual_capped = R
+            H_m_new = mound_for(R)
+        elif H_tent > H_cap:
             # Back-calculate the recharge rate that holds the mound at the cap.
             # Linear kernel: H_cap = (dt/Sy) * (past_sum + R_max * K_N)
             #   past_sum = sum of (R_j * K_j) over all PREVIOUS steps (j < N)
@@ -353,13 +383,15 @@ class GAH3D_Basin:
                 R_max = (H_cap * self.Sy / dt - past_sum) / K_N
             else:
                 R_max = 0.0
+            if L <= 1e-9 and R_max < -1e-15:
+                raise ValueError("Surface head is below the existing groundwater mound; coupled surface storage is required.")
             R = min(w_tent, max(0.0, R_max))
 
             # Reduce the surface flux to match the capped recharge (phase 4):
             #   pre-breakthrough:  f = R + vol_needed/dt  (fill remaining column + capped recharge)
             #   post-breakthrough: f = R                  (all infiltration -> recharge)
             # f_actual_capped <= f_actual holds because R <= w_tent.
-            if z_wf < L:
+            if L > 1e-9 and z_wf < L:
                 f_actual_capped = R + vol_needed / dt
             else:
                 f_actual_capped = R

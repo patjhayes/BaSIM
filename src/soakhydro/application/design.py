@@ -253,6 +253,7 @@ def run_design_analysis(
             clogging_mode=request.clogging_mode,
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
+            initial_depth_m=request.initial_depth_m,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -371,6 +372,8 @@ def run_design_analysis(
             )
 
     warnings = []
+    if model_runs and model_runs[0]["drawdown_summary"].get("reached_equilibrium") is False:
+        warnings.append("The critical drawdown event has not returned to equilibrium within the simulated period; its reported drain time is a lower bound.")
     basin_max_depth = geometry.max_depth_m if geometry is not None else (request.basin_max_depth_m or 0.0)
     spill_storms = []
     worst_peak = 0.0
@@ -502,6 +505,7 @@ def _run_external_design(
             clogging_mode=request.clogging_mode,
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
+            initial_depth_m=request.initial_depth_m,
         )
         routed.append((external, hydrograph, timeseries))
         _emit(
@@ -545,6 +549,8 @@ def _run_external_design(
     depth_summary = summary(depth_event)
     drawdown_summary = summary(drawdown_event)
     warnings = []
+    if drawdown_summary.get("reached_equilibrium") is False:
+        warnings.append("The critical drawdown event has not returned to equilibrium within the simulated period; its reported drain time is a lower bound.")
     for external, _, timeseries in routed:
         peak = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         max_depth = geometry.max_depth_m if geometry is not None else (request.basin_max_depth_m or 0.0)
@@ -607,6 +613,8 @@ def _run_external_design(
     }
     if geometry is not None:
         result["basin_geometry"].update(geometry_result(geometry))
+    if request.initial_depth_m > 0 or depth_event[2].equilibrium_depth_m > 0 or depth_event[2].groundwater_connected:
+        result["model_selection_reason"] = depth_event[2].model_selection_reason
     if request.clogging_mode != "uniform" and request.basin_use_clogged_layer:
         result["basin_geometry"].update({
             "clogging_mode": request.clogging_mode,

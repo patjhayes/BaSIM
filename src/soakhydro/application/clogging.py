@@ -161,6 +161,7 @@ def route_clogging_year(
             clogging_mode=request.clogging_mode,
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
+            initial_depth_m=request.initial_depth_m,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -258,6 +259,7 @@ def _route_external_clogging_year(
             clogging_mode=request.clogging_mode,
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
+            initial_depth_m=request.initial_depth_m,
         )
         routed.append((external, hydrograph, timeseries))
 

@@ -218,7 +218,33 @@
           document.getElementById("inp-geometry-mode").value === "dem"
             ? "Extract a DEM to determine the invert." : "Enter a valid table to determine the invert.";
       }
+      updateGroundwaterNotice();
       if (typeof updateSceneFromInputs === "function") updateSceneFromInputs();
+    }
+
+    function updateGroundwaterNotice() {
+      const notice = document.getElementById("groundwater-connected-notice");
+      const gwl = Number(document.getElementById("inp-design-gwl").value);
+      let invert, floor;
+      if (document.getElementById("inp-geometry-mode").value === "trapezoidal") {
+        invert = floor = Number(document.getElementById("inp-surface-lvl").value);
+      } else {
+        try {
+          const geometry = activeStageGeometry();
+          invert = geometry.invert;
+          floor = geometry.effectiveFloor;
+        } catch (_) {
+          notice.style.display = "none";
+          return;
+        }
+      }
+      if (Number.isFinite(gwl) && gwl >= invert) {
+        const depth = Math.max(0, gwl - invert);
+        notice.textContent = `Ambient water table is ${depth.toFixed(2)} m above the basin invert. The simulation starts at equilibrium standing water unless a higher initial depth is specified, and models storm recession above the water table.${gwl < floor ? " The water table is below the effective infiltrating floor." : " Groundwater-connected sump."}`;
+        notice.style.display = "";
+      } else {
+        notice.style.display = "none";
+      }
     }
 
     function setGeometryMode(mode) {
@@ -249,6 +275,7 @@
       clearTimeout(demRefreshTimer);
       demRevision++;
       demExtraction = null;
+      updateGroundwaterNotice();
       showDemWarnings([]);
       if (clearPreview) {
         demPreview = null;
@@ -734,12 +761,15 @@
       }
     });
     document.getElementById("inp-basin-param-mode").addEventListener("change", updateBasinAdvancedMode);
+    ["inp-design-gwl", "inp-surface-lvl"].forEach(id =>
+      document.getElementById(id).addEventListener("input", updateGroundwaterNotice));
     const useCloggedEl = document.getElementById("inp-basin-use-clogged");
     if (useCloggedEl) useCloggedEl.addEventListener("change", updateBasinCloggedInputs);
 
     loadBasinSoilProfiles();
     updateBasinAdvancedMode();
     updateBasinCloggedInputs();
+    updateGroundwaterNotice();
     updateClimateControls();
 
     const climateScenarioEl = document.getElementById("inp-cc-scenario");
@@ -1121,8 +1151,6 @@ async function runSimulation() {
   if (geometryMode !== "trapezoidal") {
     try {
       stageGeometry = activeStageGeometry();
-      if (Number(document.getElementById("inp-design-gwl").value) >= stageGeometry.effectiveFloor)
-        throw new Error("Design groundwater level must be below the effective basin floor.");
     } catch (e) {
       alert(e.message);
       return;
@@ -1168,6 +1196,7 @@ async function runSimulation() {
     soil_moderation_factor: parseFloat(document.getElementById("inp-safety").value),
     surface_level_m_ahd: parseFloat(document.getElementById("inp-surface-lvl").value),
     design_gwl_m_ahd: parseFloat(document.getElementById("inp-design-gwl").value),
+    initial_depth_m: parseFloat(document.getElementById("inp-initial-depth").value),
     base_aquifer_level_m_ahd: parseFloat(document.getElementById("inp-base-aquifer-lvl").value),
     pattern_rank: 4,
     design_aep_percent: designAep,
@@ -1783,7 +1812,8 @@ function renderResultsDashboard() {
                                 content: 'Allowable Depth (' + allowableDepth.toFixed(2) + 'm)',
                                 position: 'start'
                             }
-                        }
+                        },
+                        ...ambientGroundwaterAnnotation()
                     }
                 }
             },
@@ -1870,6 +1900,17 @@ function renderResultsDashboard() {
     }
 }
 
+function ambientGroundwaterAnnotation() {
+    if (!lastSimRequest) return {};
+    const depth = Math.max(0, lastSimRequest.design_gwl_m_ahd - lastSimRequest.surface_level_m_ahd);
+    if (!depth) return {};
+    return {ambientGwl: {
+        type: "line", yMin: depth, yMax: depth, borderColor: "#0284c7",
+        borderWidth: 2, borderDash: [6, 4],
+        label: {display: true, content: `Ambient GWL (${depth.toFixed(2)} m)`, position: "end"}
+    }};
+}
+
 function showCriticalDuration() {
     if (!simulationData || !simulationData.model_runs || !simulationData.model_runs.length) return;
     const cd = simulationData.model_runs[0].depth_summary.critical_duration_minutes;
@@ -1954,6 +1995,7 @@ async function runCloggingAnalysis() {
         soil_moderation_factor: lastSimRequest.soil_moderation_factor,
         surface_level_m_ahd: lastSimRequest.surface_level_m_ahd,
         design_gwl_m_ahd: lastSimRequest.design_gwl_m_ahd,
+        initial_depth_m: lastSimRequest.initial_depth_m,
         base_aquifer_level_m_ahd: lastSimRequest.base_aquifer_level_m_ahd,
         basin_side_infil_enabled: lastSimRequest.basin_side_infil_enabled,
         basin_use_clogged_layer: lastSimRequest.basin_use_clogged_layer,
@@ -2340,6 +2382,7 @@ function _pondedDepthImage(data, dur, title) {
                             borderColor: "red", borderWidth: 2, borderDash: [5, 5],
                             label: { display: true, content: `Allowable ${allowable.toFixed(2)} m`, position: "start" },
                         },
+                        ...ambientGroundwaterAnnotation()
                     },
                 },
             },
@@ -2593,12 +2636,18 @@ function generateReport() {
     kv("Specific yield (Sy)", sy);
     kv("Basin invert level", `${stageGeometry ? stageGeometry.invert_m_ahd : invertLvl} m AHD`);
     kv("Design groundwater level", `${gwl} m AHD`);
+    const ambientDepth = Math.max(0, lastSimRequest.design_gwl_m_ahd - lastSimRequest.surface_level_m_ahd);
+    kv("Specified initial water depth", `${lastSimRequest.initial_depth_m} m`);
+    if (ambientDepth > 0) {
+        kv("Ambient standing-water depth", `${ambientDepth.toFixed(2)} m`);
+        kv("Starting water depth", `${Math.max(ambientDepth, lastSimRequest.initial_depth_m).toFixed(2)} m`);
+    }
     kv("Base aquifer level", `${baseAq} m AHD`);
     if (stageGeometry) {
         kv("Effective floor (Zeff)", `${stageGeometry.effective_floor_m_ahd.toFixed(2)} m AHD`);
         kv("Groundwater clearance", `${(stageGeometry.effective_floor_m_ahd - Number(gwl)).toFixed(2)} m below Zeff`);
     } else {
-        kv("Depth to groundwater", `${isNaN(depthToGw) ? "-" : depthToGw.toFixed(2)} m below invert`);
+        kv("Groundwater relative to invert", `${isNaN(depthToGw) ? "-" : Math.abs(depthToGw).toFixed(2)} m ${depthToGw < 0 ? "above" : "below"} invert`);
     }
 
     // ── 5. Geometry: cross-section + plan ──

@@ -237,7 +237,7 @@ def test_stage_storage_api_to_design_and_maintenance(hantush_area):
 
 
 @pytest.mark.parametrize("change", [
-    {"design_gwl_m_ahd": 10.25},
+    {"design_gwl_m_ahd": 12},
     {"stage_storage": [{"elevation_m_ahd": 10, "area_m2": 10}]},
     {"stage_storage": [
         {"elevation_m_ahd": 10, "area_m2": 10},

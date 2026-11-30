@@ -91,6 +91,10 @@ class SoakwellTimeSeries:
     cumulative_structure_outflow_m3: List[float] = field(default_factory=list)
     selected_model: str = ""
     model_selection_reason: str = ""
+    initial_storage_m3: float = 0.0
+    equilibrium_depth_m: float = 0.0
+    equilibrium_storage_m3: float = 0.0
+    groundwater_connected: bool = False
 
 
 @dataclass(slots=True)
