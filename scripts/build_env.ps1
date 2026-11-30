@@ -42,8 +42,8 @@ foreach ($f in $reqToInstall) {
   & $py -m pip install -r $f
 }
 
-Write-Host "[build_env] Freezing pinned versions -> requirements.txt" -ForegroundColor Cyan
-$lockFile = Join-Path $proj 'requirements.txt'
+Write-Host "[build_env] Freezing pinned versions -> requirements-desktop.lock.txt" -ForegroundColor Cyan
+$lockFile = Join-Path $proj 'requirements-desktop.lock.txt'
 & $py -m pip freeze --exclude-editable | Sort-Object | Out-File -Encoding UTF8 $lockFile
 Write-Host "[build_env] Lock file updated." -ForegroundColor Green
 

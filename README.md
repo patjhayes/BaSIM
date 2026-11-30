@@ -17,13 +17,18 @@ BaSIM runs as four services:
 4. Redis as the Celery broker and the source of truth for job state, replayable
    progress events, cancellation flags, requests, and compressed results.
 
-The API process does not import NumPy, SciPy, or the numerical engine. Jobs and
-results expire after 24 hours by default. Reloading the frontend does not lose
+The API imports scientific dependencies for geometry and DEM previews; heavy
+simulation jobs run in the worker. Jobs and results expire after 24 hours by
+default. Reloading the frontend does not lose
 job state because status and event history are persisted in Redis.
 
 ## Setup
 
 Python 3.10 and Node 22 are the validated local versions.
+Render installs `requirements.txt`; the separate `requirements.in` and
+`scripts/build_env.ps1` are for the legacy desktop environment and write
+`requirements-desktop.lock.txt`, not the production requirements.
+`requirements-dev.txt` includes the optional calibration dependencies and pytest.
 
 ```powershell
 python -m venv .venv
@@ -89,6 +94,11 @@ python -m pytest -q
 
 Default pytest discovery is limited to `tests/`; older root and `src/` test
 scripts are not collected unless explicitly specified.
+
+DEM uploads are limited to 5 MiB per file and 500 by 500 cells. The API also
+limits the complete DEM request to 5 MiB plus 64 KiB of multipart overhead
+before parsing it; temporary request files are closed after each request.
+Other upload endpoints have their own per-file limits.
 
 Run the migrated engine and exact pinned-source parity suite:
 

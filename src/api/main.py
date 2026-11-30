@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import requests
 
 from src.api.billing import router as billing_router
+from src.api.dem_upload_limit import DemUploadLimitMiddleware
 from src.api.legal import router as legal_router
 from src.api.routes.analyses import router as analyses_router
 from src.api.routes.basin import router as basin_router
@@ -22,6 +23,7 @@ app = FastAPI(
     description="Authenticated GAH-3D basin design and clogging analyses",
     version="4.0.0",
 )
+app.add_middleware(DemUploadLimitMiddleware)
 
 allowed_origins = [
     origin.strip()

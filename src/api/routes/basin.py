@@ -22,7 +22,10 @@ async def extract_dem_preview(
     user: dict = Depends(require_current_eula),
 ) -> dict:
     del user
-    content = await file.read(MAX_BYTES + 1)
+    try:
+        content = await file.read(MAX_BYTES + 1)
+    finally:
+        await file.close()
     if len(content) > MAX_BYTES:
         raise HTTPException(status_code=413, detail="DEM exceeds the 5 MB limit.")
     try:

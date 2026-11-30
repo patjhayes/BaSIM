@@ -1,6 +1,5 @@
-## High-level (unpinned or semi-pinned) requirements specification for BaSIM
-# This file is the SOURCE specification. Do NOT deploy this file with the app.
-# The build pipeline resolves these into a pinned requirements.txt lock file.
+## Legacy desktop/MODFLOW build specification; not used by the Render web app.
+# The production web requirements are maintained separately in requirements.txt.
 
 # Core scientific computing packages (exact versions retained if already tested)
 numpy==2.2.6

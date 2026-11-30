@@ -1,3 +1,6 @@
+import asyncio
+from tempfile import TemporaryFile
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -5,11 +8,14 @@ import pytest
 
 from src.api.routes.basin import require_current_eula, router
 from src.api.auth_utils import get_current_user
+from src.api.dem_upload_limit import DemUploadLimitMiddleware, MAX_DEM_REQUEST_BYTES
+from src.soakhydro.hydraulics.dem_extractor import MAX_BYTES
 from src.soakhydro.application.geometry import BasinGeometryRequest
 
 
 def test_dem_endpoint_validates_and_returns_geometry():
     app = FastAPI()
+    app.add_middleware(DemUploadLimitMiddleware)
     app.include_router(router)
     app.dependency_overrides[require_current_eula] = lambda: {"id": "test"}
     content = (b"ncols 3\nnrows 3\nxllcorner 500000\nyllcorner 6500000\n"
@@ -54,6 +60,7 @@ def test_dem_endpoint_validates_and_returns_geometry():
 
 def test_dem_endpoint_requires_eula_and_enforces_file_limit():
     app = FastAPI()
+    app.add_middleware(DemUploadLimitMiddleware)
     app.include_router(router)
     app.dependency_overrides[get_current_user] = lambda: {"id": "test"}
     with TestClient(app) as client:
@@ -65,6 +72,73 @@ def test_dem_endpoint_requires_eula_and_enforces_file_limit():
             files={"file": ("basin.asc", b"x" * (5 * 1024 * 1024 + 1))},
         )
         assert response.status_code == 413
+        response = client.post(
+            "/api/basin/extract-dem",
+            files={"file": ("basin.asc", b"x" * MAX_BYTES)},
+            data={"epsg": "7850"},
+        )
+        assert response.status_code == 422
+
+
+@pytest.mark.parametrize("headers", [[], [(b"content-length", b"1")]])
+def test_dem_request_limit_counts_stream_and_closes_temporary_file(monkeypatch, headers):
+    files = []
+
+    def temporary_file():
+        file = TemporaryFile()
+        files.append(file)
+        return file
+
+    monkeypatch.setattr("src.api.dem_upload_limit.TemporaryFile", temporary_file)
+    called = False
+    sent = []
+    messages = iter([
+        {"type": "http.request", "body": b"x" * MAX_DEM_REQUEST_BYTES, "more_body": True},
+        {"type": "http.request", "body": b"x", "more_body": False},
+    ])
+
+    async def downstream(scope, receive, send):
+        nonlocal called
+        called = True
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": "/api/basin/extract-dem", "headers": headers}
+    asyncio.run(DemUploadLimitMiddleware(downstream)(scope, receive, send))
+    assert not called
+    assert sent[0]["status"] == 413
+    assert len(files) == 1 and files[0].closed
+
+
+def test_dem_request_limit_replays_exact_limit_in_chunks():
+    payload = b"x" * MAX_DEM_REQUEST_BYTES
+    messages = iter([
+        {"type": "http.request", "body": payload[:17], "more_body": True},
+        {"type": "http.request", "body": payload[17:], "more_body": False},
+    ])
+    chunks = []
+
+    async def downstream(scope, receive, send):
+        while True:
+            message = await receive()
+            chunks.append(message["body"])
+            if not message.get("more_body", False):
+                break
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        raise AssertionError("Unexpected response")
+
+    scope = {"type": "http", "method": "POST", "path": "/api/basin/extract-dem", "headers": []}
+    asyncio.run(DemUploadLimitMiddleware(downstream)(scope, receive, send))
+    assert b"".join(chunks) == payload
+    assert len(chunks) > 1
 
 
 def test_boundary_minimum_returns_preview_for_reseeding():
