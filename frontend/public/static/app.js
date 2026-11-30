@@ -861,7 +861,7 @@
                 </select>
               </div>
             </div>
-            <p style="font-size:.72rem;margin:.4rem 0 .2rem;color:#666;font-weight:600">Flow Path Parameters (Kinematic Wave — DRAINS Eq. 8.3)</p>
+            <p style="font-size:.72rem;margin:.4rem 0 .2rem;color:#666;font-weight:600">Flow Path Parameters (Kinematic Wave)</p>
             <table style="width:100%;font-size:.72rem;border-collapse:collapse;margin-bottom:.3rem">
               <thead><tr style="text-align:left">
                 <th style="padding:2px 4px"></th>
@@ -3211,58 +3211,52 @@ function renderSoakwellPerformanceChart(ts, design, structureType = "soakwell", 
 
 // --- LGA Boundaries ---
 const lgaPopupData = {
-  "CITY OF VINCENT": {
-    spec: "Requires full onsite retention. Rights of Way standards mandate a 1.2m x 1.2m soakwell per 100m² of paved area, or 0.9m x 0.9m per 45m².",
-    link: "https://www.vincent.wa.gov.au/your-home/property/my-property.aspx"
-  },
-  "CITY OF NEDLANDS": {
-    spec: "1% AEP (1 in 100-year ARI). Requires an 8.0m/day infiltration coefficient and a 0.9 runoff coefficient. Evaluated via City XLS tool.",
-    link: "https://www.nedlands.wa.gov.au/documents/865/city-of-nedlands-soakwell-capacity-calculator"
-  },
-  "CITY OF MELVILLE": {
-    spec: "1% AEP for commercial/large sites; 5% AEP (1 in 20-year ARI) for standard residential.",
-    link: "https://www.melvillecity.com.au/stormwater-calculator"
-  },
-  "CITY OF CANNING": {
-    spec: "5% AEP with an overland flow path (Vol = Area x 0.0150); 1% AEP with no flow path. Max site discharge of 4 L/s if connecting to City drains.",
-    link: "https://www.canning.wa.gov.au/media/d2gnyokv/stormwater-drainage-information-sheet.pdf"
-  },
-  "CITY OF COCKBURN": {
-    spec: "1% AEP 24h storm event. Storage Volume = 1460 x Equivalent Impervious Area (ha).",
-    link: "https://www.cockburn.wa.gov.au/getattachment/5fe5038e-bfcc-4b61-9a66-94b8644edf90/ECM_8683707_v1_Onsite-Drainage-Requirements-Industrial-and-Commercial-Lots-Guidelines-pdf.aspx"
-  },
-  "CITY OF GOSNELLS": {
-    spec: "5% AEP for infill development with an overland flow path to the street; 1% AEP otherwise.",
-    link: "https://www.gosnells.wa.gov.au/Building_and_development/Engineering/Stormwater_and_drainage/How_to_Use_the_Stormwater_Design_Calculator"
-  },
-  "CITY OF KALAMUNDA": {
-    spec: "5% AEP if lot levels are above the road level; 1% AEP if below. Requires site-specific geotechnical data for hydraulic conductivity.",
-    link: "https://www.kalamunda.wa.gov.au/docs/default-source/engineering/stormwater-design-guidelines-for-subdivisional-and-property-development-v2.pdf"
-  },
-  "CITY OF JOONDALUP": {
-    spec: "Prescriptive tables based on surface area (e.g., one 1.2m x 1.2m soakwell per 111m² of surface drained).",
-    link: "https://www.joondalup.wa.gov.au/plan-and-build/residential-building-and-renovation-guides/residential-soakwells-(stormwater-runoff)"
-  },
-  "CITY OF STIRLING": {
-    spec: "Minimum 900mm x 600mm for roof water. Roof runoff must be stored and infiltrated entirely separately from surface runoff.",
-    link: "https://www.stirling.wa.gov.au/awcontent/Web/Documents/Developing%20Property/Building%20documents/City-of-Stirling-On-Site-Drainage-Criteria-June-2024-1.pdf"
-  },
-  "CITY OF SWAN": {
-    spec: "Density and land-use dependent volumetric tables factoring in clay vs. sand soil sites.",
-    link: "https://www.swan.wa.gov.au/soakwell-specs"
-  },
-  "TOWN OF EAST FREMANTLE": {
-    spec: "Tabular specifications scaling linearly with the total impervious area (m²).",
-    link: "https://www.eastfremantle.wa.gov.au/drainage-specs"
-  },
-  "CITY OF WANNEROO": {
-    spec: "Standard 5% AEP (1:20 ARI) calculation for sandy residential areas.",
-    link: "https://www.wanneroo.wa.gov.au/stormwater"
-  },
-  "CITY OF SOUTH PERTH": {
-    spec: "Segregated by specific \"Drainage Precincts\" dictating differing baseline retention requirements.",
-    link: "https://southperth.wa.gov.au/stormwater-guidelines"
-  }
+  "CITY OF ALBANY": ["https://www.albany.wa.gov.au/services/building-planning/subdivision-land-development/stormwater-drainage.aspx", "Stormwater and drainage requirements"],
+  "CITY OF ARMADALE": ["https://my.armadale.wa.gov.au/service/planning-and-building/planning/land-development-and-subdivision/subdivisional-specific-stormwater-drainage-requirements/", "Estate-specific drainage requirements"],
+  "TOWN OF BASSENDEAN": ["https://www.bassendean.wa.gov.au/Profiles/bassendean/Assets/ClientData/Stormwater-_LPP14_.pdf", "Stormwater planning policy (PDF)"],
+  "SHIRE OF BODDINGTON": ["https://www.boddington.wa.gov.au/documents/22572/council-policy-stormwater-management-and-connection", "Stormwater management and connection policy"],
+  "SHIRE OF BRIDGETOWN-GREENBUSHES": ["https://www.bridgetown.wa.gov.au/documents/192/stormwater-management-guidelines", "Stormwater management guidelines"],
+  "CITY OF BUNBURY": ["https://www.bunbury.wa.gov.au/building-and-planning-services/planning-services/local-planning-policies-and-design-guidelines", "Planning policies: stormwater disposal"],
+  "CITY OF BUSSELTON": ["https://www.busselton.wa.gov.au/documents/252/section-2-designs-and-plans", "Subdivision designs and plans, including basins"],
+  "TOWN OF CAMBRIDGE": ["https://www.cambridge.wa.gov.au/About/Corporate-Documents/Council-Policies/Stormwater-Drainage-for-Private-Property-Policy", "Private property drainage policy"],
+  "CITY OF CANNING": ["https://www.canning.wa.gov.au/media/d2gnyokv/stormwater-drainage-information-sheet.pdf", "Property drainage information sheet (PDF)"],
+  "SHIRE OF CAPEL": ["https://www.capel.wa.gov.au/Profiles/capel/Assets/ClientData/Document-Centre/Engineering_and_Tech_Services/Subdivisions/Stormwater_Drainage_-_Information_Sheet.pdf", "Property drainage information sheet (PDF)"],
+  "SHIRE OF CHITTERING": ["https://www.chittering.wa.gov.au/documents/715/73-storm-water-management", "Stormwater management policy, including basins"],
+  "TOWN OF CLAREMONT": ["https://www.claremont.wa.gov.au/media/dmrdontl/specification-for-stormwater-requirement-for-on-site-drainage-2.pdf", "On-site drainage specification, including sumps (PDF)"],
+  "CITY OF COCKBURN": ["https://www.cockburn.wa.gov.au/getattachment/483bfbf8-2ea6-4be8-920f-f95c3a622b29/ECM_6491198_v3_Subdivision-Guidelines-pdf.aspx", "Subdivision drainage guidelines, including detention basins"],
+  "SHIRE OF COLLIE": ["https://www.collie.wa.gov.au/wp-content/uploads/2022/06/LPP-1.1-Stormwater-Policy-with-appendices.pdf", "Stormwater policy and appendices (PDF)"],
+  "TOWN OF COTTESLOE": ["https://www.cottesloe.wa.gov.au/Profiles/cottesloe/Assets/ClientData/Stormwater_Design_Calculator.xlsx", "Stormwater design calculator (spreadsheet)"],
+  "SHIRE OF DARDANUP": ["https://www.dardanup.wa.gov.au/Profiles/dardanup/Assets/ClientData/Documents/Assets/CP060___Storm_Water_Discharge_from_Buildings.pdf", "Stormwater discharge from buildings policy (PDF)"],
+  "SHIRE OF DENMARK": ["https://www.denmark.wa.gov.au/documents/documents/infrastructure-and-assets", "Subdivision guidelines and residential stormwater detention"],
+  "SHIRE OF DONNYBROOK-BALINGUP": ["https://www.donnybrook-balingup.wa.gov.au/documents/11018/information-sheet-stormwater-management", "Stormwater management information sheet"],
+  "TOWN OF EAST FREMANTLE": ["https://www.eastfremantle.wa.gov.au/Profiles/eastfremantle/Assets/ClientData/Document-Centre/planning-approval/ToEF_-_Specification-for-stormwater-requirement-for-on-site-drainage_v3_0.pdf", "On-site drainage specification (PDF)"],
+  "SHIRE OF EAST PILBARA": ["https://www.eastpilbara.wa.gov.au/documents/1334/subdivisional-development-policy", "Subdivision development policy and drainage standards"],
+  "SHIRE OF ESPERANCE": ["https://www.esperance.wa.gov.au/documents/1451/guidelines-for-subdivisional-development", "Subdivision development guidelines"],
+  "SHIRE OF EXMOUTH": ["https://www.exmouth.wa.gov.au/shire-services/roads/shire-works-general-information.aspx", "Subdivision guidance and district water management"],
+  "CITY OF FREMANTLE": ["https://www.fremantle.wa.gov.au/services-and-support/roads-and-footpaths/drainage-and-street-lighting/", "Property stormwater management"],
+  "SHIRE OF GINGIN": ["https://www.gingin.wa.gov.au/Profiles/gingin/Assets/ClientData/Documents/05_YOUR_SHIRE_Menu_Items/Your_Council/Policies/Current_Policy_7_8_Guidelines_for_Roadworks__Drainage___Subdivision_Development.pdf", "Roadworks and subdivision drainage guidelines (PDF)"],
+  "CITY OF GOSNELLS": ["https://www.gosnells.wa.gov.au/Building-Development-and-Business/Engineering/Stormwater-and-drainage", "Property stormwater requirements and design calculator"],
+  "CITY OF GREATER GERALDTON": ["https://www.cgg.wa.gov.au/documents/1554/stormwater-management", "Stormwater management planning policy"],
+  "SHIRE OF HARVEY": ["https://www.harvey.wa.gov.au/wp-content/uploads/2025/08/Stormwater-Information-Sheet.pdf", "Property stormwater information sheet (PDF)"],
+  "CITY OF JOONDALUP": ["https://www.joondalup.wa.gov.au/plan-and-build/residential-building-and-renovation-guides/residential-soakwells-(stormwater-runoff)", "Residential soakwell guidance"],
+  "CITY OF KALAMUNDA": ["https://www.kalamunda.wa.gov.au/building-development/city-assets/engineering-services", "Engineering documents: stormwater design guidelines"],
+  "CITY OF KARRATHA": ["https://www.karratha.wa.gov.au/system/files/cks-500_-_stormwater_design_guidelines_-_rev_0_final.pdf", "Stormwater design guidelines, including detention basins (PDF)"],
+  "CITY OF KWINANA": ["https://www.kwinana.wa.gov.au/property-and-pets/building-and-renovating/storm-water-and-water-tanks", "Property stormwater guidance"],
+  "CITY OF MANDURAH": ["https://www.mandurah.wa.gov.au/getContentAsset/a38bd774-4a43-4969-9724-425d5e303ace/8c05e2a8-714e-41ec-a13c-ec89cb576508/Water%20Sensitive%20Urban%20Design%20Policy%20-%20POL-RDS%2007.pdf?language=en", "Water sensitive urban design policy (PDF)"],
+  "CITY OF MELVILLE": ["https://www.melvillecity.com.au/getContentAsset/64d360f7-116c-4f50-a80b-c1b1e5b44d4c/3ca954ad-3848-47c6-8f97-68cebe0b47a2/Stormwater-Drainage-Information-Sheet.pdf?language=en", "Stormwater drainage information sheet (PDF)"],
+  "TOWN OF MOSMAN PARK": ["https://www.mosmanpark.wa.gov.au/build/building-services/stormwater-disposal/", "Property stormwater disposal"],
+  "SHIRE OF MURRAY": ["https://www.murray.wa.gov.au/documents/40/water-sensitive-urban-design-local-planning-policy", "Water sensitive urban design policy"],
+  "CITY OF NEDLANDS": ["https://www.nedlands.wa.gov.au/documents/237/stormwater", "Stormwater council policy"],
+  "SHIRE OF NORTHAM": ["https://www.northam.wa.gov.au/profiles/northam/assets/clientdata/documents/content/building/stormwater_management_-_residential_and_commercial_properties.pdf", "Residential and commercial stormwater management (PDF)"],
+  "CITY OF PERTH": ["https://perth.wa.gov.au/utworks", "Drainage design and on-site detention"],
+  "TOWN OF PORT HEDLAND": ["https://www.porthedland.wa.gov.au/documents/2855/stormwater-drainage-design-guidelines-for-residential-developments", "Residential stormwater drainage design guidelines"],
+  "CITY OF ROCKINGHAM": ["https://rockingham.wa.gov.au/getContentAsset/7ebd5e6a-ce64-4774-850e-ac0b66a55fda/3ca954ad-3848-47c6-8f97-68cebe0b47a2/Planning-Procedure-1-8-Urban-Water-Management.pdf?language=en", "Urban water management procedure, including basins (PDF)"],
+  "SHIRE OF SERPENTINE-JARRAHDALE": ["https://www.sjshire.wa.gov.au/Profiles/sj/Assets/ClientData/Information-Note-Stormwater-Requirements-0326.pdf", "Stormwater requirements (PDF)"],
+  "CITY OF SOUTH PERTH": ["https://southperth.wa.gov.au/docs/default-source/4-develop/building/stormwater-drainage-approval/design-guidelines---stormwater-drainage-for-proposed-buildings.pdf?sfvrsn=64e2d6bd_7", "Stormwater drainage for proposed buildings (PDF)"],
+  "CITY OF STIRLING": ["https://www.stirling.wa.gov.au/awcontent/Web/Documents/Developing%20Property/Building%20documents/City-of-Stirling-On-Site-Drainage-Criteria-June-2024-1.pdf", "On-site drainage criteria (PDF)"],
+  "CITY OF SWAN": ["https://www.swan.wa.gov.au/plan-and-build/planning/subdivision/design-specifications/design-specification-d5-stormwater-drainage-design", "Subdivision stormwater drainage design specification D5"],
+  "CITY OF VINCENT": ["https://www.vincent.wa.gov.au/documents/709/stormwater-drainage-connections", "Stormwater drainage connections policy"],
+  "CITY OF WANNEROO": ["https://www.wanneroo.wa.gov.au/plan-and-build/residential-development-and-renovations/soakwells-and-stormwater-runoff", "Residential soakwell and stormwater guidance"]
 };
 
 let lgaGeoJsonLayer = null;
@@ -3289,16 +3283,18 @@ function updateLgaWarning() {
     const nameParts = geojsonLgaName.split(', ');
     const simplifiedName = (nameParts.length === 2 ? `${nameParts[1]} ${nameParts[0]}` : geojsonLgaName).toUpperCase();
 
-    if (lgaPopupData[simplifiedName]) {
-      const popupData = lgaPopupData[simplifiedName];
+    if (simplifiedName) {
+      const guidance = lgaPopupData[simplifiedName];
       const displayName = toTitleCase(simplifiedName.replace(/,.*$/, ''));
+      const guidanceContent = guidance
+        ? `<a href="${guidance[0]}" target="_blank" rel="noopener noreferrer" style="font-size:.8rem">${guidance[1]}</a>`
+        : `<p style="font-size:.8rem">Council-specific guidance has not yet been verified in BaSIM. Contact the council for applicable requirements.</p>`;
       const warningContent = `
         <div class="card" style="background-color: #fffbe6; border-color: #facc15;">
           <h4 style="font-size:1.1rem;margin-bottom:.5rem;color:#ca8a04">⚠️ Local Government Area: ${displayName}</h4>
-          <p style="font-size:.8rem"><strong>Sizing Formula / Design Specification:</strong><br/> ${popupData.spec}</p>
-          <a href="${popupData.link}" target="_blank" style="font-size:.8rem">Official Resource / Tool</a>
+          ${guidanceContent}
           <p style="font-size:0.7rem; color: #666; margin-top: 0.5rem; border-top: 1px solid #eee; padding-top: 0.5rem;">
-            <strong>Disclaimer:</strong> LGA guidelines are subject to change. Always verify requirements with the current official documentation from the relevant council.
+            <strong>Disclaimer:</strong> Confirm the current requirements and their applicability to the proposed basin with the relevant council. Property or residential guidance may not apply to basin or subdivision design.
           </p>
         </div>
       `;
