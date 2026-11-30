@@ -92,6 +92,9 @@ $env:PYTHONPATH = Join-Path (Get-Location) 'src'
 python -m pytest -q
 ```
 
+The PDF scenario tests invoke the frontend report generator with Node.js and
+require `npm ci` in `frontend` as well as `requirements-dev.txt`.
+
 Default pytest discovery is limited to `tests/`; older root and `src/` test
 scripts are not collected unless explicitly specified.
 

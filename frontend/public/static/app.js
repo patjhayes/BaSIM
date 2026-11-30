@@ -2353,10 +2353,11 @@ function _renderChartToImage(config, width = 920, height = 440) {
 }
 
 // Ponded-depth-vs-time chart (all patterns, median highlighted) for one duration.
-function _pondedDepthImage(data, dur, title) {
-    if (!data.basin_routing_times || !data.basin_routing_times[dur]) return null;
-    const times = data.basin_routing_times[dur];
-    const depthsByPattern = data.basin_routing_depths[dur];
+function _pondedDepthImage(data, dur, title, fallbackSeries) {
+    const times = data.basin_routing_times?.[dur] || fallbackSeries?.time_minutes;
+    const depthsByPattern = data.basin_routing_depths?.[dur] ||
+        (fallbackSeries?.depth_m ? { 4: fallbackSeries.depth_m } : null);
+    if (!times) return null;
     if (!depthsByPattern) return null;
     const allowable = data?.basin_geometry?.max_depth_m || parseFloat(document.getElementById("inp-basin-depth").value) || 1.2;
 
@@ -2525,25 +2526,29 @@ function generateReport() {
         y += size + gap; doc.setTextColor(...INK);
     }
     function kv(label, value) {
-        ensure(14);
         doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...INK);
+        const lines = doc.splitTextToSize(String(value), contentW - 165);
+        ensure(Math.max(14, lines.length * 12));
         doc.text(String(label), margin, y);
         doc.setFont("helvetica", "normal");
-        const lines = doc.splitTextToSize(String(value), contentW - 165);
         doc.text(lines, margin + 165, y);
         y += Math.max(13, lines.length * 12);
     }
     function para(text) {
         doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...INK);
         const lines = doc.splitTextToSize(String(text), contentW);
-        ensure(lines.length * 12 + 4);
-        doc.text(lines, margin, y);
-        y += lines.length * 12 + 4;
+        lines.forEach(line => {
+            ensure(14);
+            doc.text(line, margin, y);
+            y += 12;
+        });
+        y += 4;
     }
     function image(img, caption, maxW) {
         if (!img) return;
-        const drawW = Math.min(maxW || contentW, contentW);
-        const drawH = drawW * (img.h / img.w);
+        const drawW = Math.min(maxW || contentW, contentW,
+            (pageH - 2 * margin - 24) * img.w / img.h);
+        const drawH = drawW * img.h / img.w;
         ensure(drawH + (caption ? 16 : 6));
         doc.addImage(img.url, "PNG", margin, y, drawW, drawH);
         y += drawH + 4;
@@ -2553,8 +2558,10 @@ function generateReport() {
         }
     }
     function table(head, body) {
+        ensure(40);
         doc.autoTable({
-            head: [head], body: body, startY: y, margin: { left: margin, right: margin },
+            head: [head], body: body, startY: y,
+            margin: { top: margin, bottom: margin, left: margin, right: margin },
             styles: { fontSize: 8, cellPadding: 3 },
             headStyles: { fillColor: GREEN, textColor: 255 },
             theme: "grid",
@@ -2640,7 +2647,7 @@ function generateReport() {
         const modeLabels = {uniform: "Uniform (Base & Batters)", base_only: "Base Only (Clean Batters)", separate: "Separate Base & Batters"};
         kv("Clogging mode", lastSimRequest.basin_side_infil_enabled ? modeLabels[lastSimRequest.clogging_mode] : "Base only (batters disabled)");
         kv("Base clogged K / thickness", `${lastSimRequest.basin_clogged_k_m_per_day} m/day / ${lastSimRequest.basin_clogged_thickness_m} m`);
-        if (lastSimRequest.clogging_mode === "separate") {
+        if (lastSimRequest.basin_side_infil_enabled && lastSimRequest.clogging_mode === "separate") {
             kv("Batter clogged K / thickness", `${lastSimRequest.batter_clogged_k_m_per_day} m/day / ${lastSimRequest.batter_clogged_thickness_m} m`);
         }
     }
@@ -2657,9 +2664,12 @@ function generateReport() {
         kv("Starting water depth", `${Math.max(ambientDepth, lastSimRequest.initial_depth_m).toFixed(2)} m`);
     }
     kv("Base aquifer level", `${baseAq} m AHD`);
+    const effectiveFloor = stageGeometry ? stageGeometry.effective_floor_m_ahd : Number(invertLvl);
+    kv("Groundwater-connected", Number(gwl) >= effectiveFloor ? "Yes" : "No");
     if (stageGeometry) {
         kv("Effective floor (Zeff)", `${stageGeometry.effective_floor_m_ahd.toFixed(2)} m AHD`);
-        kv("Groundwater clearance", `${(stageGeometry.effective_floor_m_ahd - Number(gwl)).toFixed(2)} m below Zeff`);
+        const clearance = effectiveFloor - Number(gwl);
+        kv("Groundwater relative to Zeff", `${Math.abs(clearance).toFixed(2)} m ${clearance < 0 ? "above" : "below"} Zeff`);
     } else {
         kv("Groundwater relative to invert", `${isNaN(depthToGw) ? "-" : Math.abs(depthToGw).toFixed(2)} m ${depthToGw < 0 ? "above" : "below"} invert`);
     }
@@ -2681,6 +2691,21 @@ function generateReport() {
         kv("Base length x width", `${bl} m x ${bw} m`);
         kv("Side slope", `1 : ${bs}`);
         kv("Maximum depth", `${bd} m`);
+        const depth = Number(bd), slope = Number(bs);
+        const capacity = Number(bl) * Number(bw) * depth + slope * (Number(bl) + Number(bw)) * depth ** 2
+            + (4 / 3) * slope ** 2 * depth ** 3;
+        kv("Crest elevation", `${(Number(invertLvl) + depth).toFixed(2)} m AHD`);
+        kv("Maximum storage", `${capacity.toFixed(2)} m³`);
+    }
+    if (stageGeometry && document.getElementById("inp-geometry-mode").value === "dem" && demExtraction) {
+        const warnings = [...(demExtraction.warnings || [])];
+        if (demExtraction.z_crest > demExtraction.spill_elevation_m_ahd) {
+            warnings.push(`Crest exceeds the connected spill elevation (${demExtraction.spill_elevation_m_ahd.toFixed(2)} m AHD); external terrain may be included.`);
+        }
+        if (warnings.length) {
+            heading("DEM guardrail warnings", 11, 5);
+            warnings.forEach(warning => para(warning));
+        }
     }
     y += 4;
     image(_canvasImage("section-canvas"), stageGeometry
@@ -2710,15 +2735,49 @@ function generateReport() {
         const mkRow = (label, s) => [
             label, `${s.critical_duration_minutes} (Rank ${s.critical_pattern_rank})`,
             (s.max_storage_m3 || 0).toFixed(2), (s.peak_depth_m || 0).toFixed(3),
-            (s.peak_mound_height_m || 0).toFixed(3), s.spilled ? "Yes" : "No",
+            (s.peak_mound_height_m || 0).toFixed(3),
+            Number.isFinite(s.drain_time_hours) ? s.drain_time_hours.toFixed(2) : "-",
+            s.spilled ? "Yes" : "No",
             (s.total_overflow_m3 || 0).toFixed(2),
         ];
         if (run.depth_summary) rows.push(mkRow("Critical Peak Depth", run.depth_summary));
         if (run.drawdown_summary) rows.push(mkRow("Critical Drawdown", run.drawdown_summary));
         table(
-            ["Critical Event", "Dur (min)", "Peak Vol (m³)", "Peak Depth (m)", "Peak Mound (m)", "Exceeds?", "Spill (m³)"],
+            ["Critical Event", "Dur (min)", "Peak Vol (m³)", "Peak Depth (m)", "Peak Mound (m)", "Drain (hrs)", "Exceeds?", "Spill (m³)"],
             rows
         );
+        const last = values => values?.length ? values[values.length - 1] : null;
+        const balanceRow = (label, series) => {
+            if (!series) return null;
+            const initial = series.initial_storage_m3 ?? 0;
+            const inflow = last(series.cumulative_inflow_m3);
+            const stored = last(series.storage_volume_m3);
+            const infiltration = last(series.cumulative_infiltration_m3);
+            const outlet = last(series.cumulative_structure_outflow_m3);
+            if (![initial, inflow, stored, infiltration, outlet].every(Number.isFinite)) return null;
+            const residual = initial + inflow - stored - infiltration - outlet;
+            return [label, ...[initial, inflow, stored, infiltration, outlet, residual].map(value => value.toFixed(4))];
+        };
+        const balances = [
+            balanceRow("Peak depth", run.timeseries),
+            balanceRow("Drawdown", run.timeseries_drawdown),
+        ].filter(Boolean);
+        if (balances.length) {
+            heading("Event mass balance (m³)", 11, 5);
+            table(["Event", "Initial", "Inflow", "Final", "Infiltration", "Outlet", "Residual"], balances);
+        }
+    }
+    if (simulationData.warnings?.length) {
+        heading("Routing warnings", 11, 5);
+        simulationData.warnings.forEach(warning => para(warning));
+    }
+    if (lastSimRequest.hydraulic_structures?.length) {
+        heading("Hydraulic structures", 11, 5);
+        const rows = lastSimRequest.hydraulic_structures.flatMap(structure =>
+            Object.entries(structure)
+                .filter(([key, value]) => key !== "type" && key !== "name" && value != null)
+                .map(([key, value]) => [structure.name || structure.type, key.replaceAll("_", " "), String(value)]));
+        if (rows.length) table(["Structure", "Parameter", "Value"], rows);
     }
     // Median depth per duration
     const medImg = medianDepthChartInstance
@@ -2732,10 +2791,10 @@ function generateReport() {
         const depthDur = run0.depth_summary.critical_duration_minutes;
         const ddDur = run0.drawdown_summary.critical_duration_minutes;
         heading("Critical Ponded Depth", 12, 6);
-        image(_pondedDepthImage(simulationData, depthDur, `Ponded Depth \u2014 Critical Depth Event (${depthDur} min)`),
+        image(_pondedDepthImage(simulationData, depthDur, `Ponded Depth \u2014 Critical Depth Event (${depthDur} min)`, run0.timeseries),
             null, contentW);
         heading("Critical Drawdown", 12, 6);
-        image(_pondedDepthImage(simulationData, ddDur, `Ponded Depth \u2014 Critical Drawdown Event (${ddDur} min)`),
+        image(_pondedDepthImage(simulationData, ddDur, `Ponded Depth \u2014 Critical Drawdown Event (${ddDur} min)`, run0.timeseries_drawdown),
             null, contentW);
     }
 

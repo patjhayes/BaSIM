@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
 import { installBrowserShims } from "./browser-shims.js";
-import { demResponse, designResult } from "./fixtures.js";
+import { demResponse, designResult as defaultDesignResult } from "./fixtures.js";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8")
@@ -10,7 +10,8 @@ const html = fs.readFileSync(path.join(root, "index.html"), "utf8")
 const app = fs.readFileSync(path.join(root, "public/static/app.js"), "utf8");
 const section = fs.readFileSync(path.join(root, "public/static/basim-section.js"), "utf8");
 
-export async function createApp({ submissionError } = {}) {
+export async function createApp({ submissionError, designResult = defaultDesignResult,
+  cloggingResult, demPayload, externalHydrographs } = {}) {
   const dom = new JSDOM(html, { url: "http://localhost/", runScripts: "dangerously", pretendToBeVisual: true });
   const { window } = dom;
   const requests = [];
@@ -35,17 +36,25 @@ export async function createApp({ submissionError } = {}) {
       const base = Number(options.body.get("base_slice_pct"));
       const crest = Number(options.body.get("crest_elevation_m_ahd") || 12);
       requests.push({ type: "dem", base, crest, file: options.body.get("file").name });
-      return ok(demResponse({ base, crest }));
+      return ok(demPayload || demResponse({ base, crest }));
     }
     if (address.endsWith("/api/analyses/design")) {
       requests.push({ type: "design", body: JSON.parse(options.body) });
       return submissionError
         ? { ok: false, status: submissionError.status, json: async () => submissionError.body }
-        : ok({ job_id: "job-1", status: "queued" });
+        : ok({ job_id: "design", status: "queued" });
     }
+    if (address.endsWith("/api/analyses/clogging")) {
+      requests.push({ type: "clogging", body: JSON.parse(options.body) });
+      return ok({ job_id: "clogging", status: "queued" });
+    }
+    if (address.endsWith("/api/analyses/external-hydrographs/preview"))
+      return ok({ hydrographs: externalHydrographs || [] });
     if (address.includes("/events?")) return ok({ events: [], next: 0 });
-    if (address.endsWith("/api/jobs/job-1")) return ok({ status: "completed" });
-    if (address.endsWith("/api/jobs/job-1/result")) return ok(designResult);
+    if (address.endsWith("/api/jobs/design") || address.endsWith("/api/jobs/clogging"))
+      return ok({ status: "completed" });
+    if (address.endsWith("/api/jobs/design/result")) return ok(designResult);
+    if (address.endsWith("/api/jobs/clogging/result")) return ok(cloggingResult);
     if (address.includes("/api/soil-profiles")) return ok([{ name: "Sand", specific_yield: 0.27 }]);
     if (address.includes("/api/soil-type")) return ok({ soil_type: "Sand" });
     if (address.includes("/static/LGA/")) return ok({ type: "FeatureCollection", features: [] });
