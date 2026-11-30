@@ -19,7 +19,7 @@ from src.soakhydro.hydraulics.dem_extractor import extract_dem
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
-NAMES = ("greenfield", "dem", "base_only", "separate", "connected_outlet")
+NAMES = ("greenfield", "dem", "uniform", "base_only", "separate", "connected_outlet")
 
 
 def _dem():
@@ -61,7 +61,7 @@ def _scenario(name):
             basin_base_length_m=None, basin_base_width_m=None,
             basin_side_slope_ratio=None, basin_max_depth_m=None,
         )
-    if name in ("base_only", "separate"):
+    if name in ("uniform", "base_only", "separate"):
         request.update(basin_use_clogged_layer=True, clogging_mode=name,
                        basin_clogged_k_m_per_day=0.05, basin_clogged_thickness_m=0.06)
     if name == "separate":
@@ -128,10 +128,16 @@ def test_scenario_pdf_contains_real_result_and_fits_page(name, reports):
             assert warning.split(".")[0] in text.replace("\n", " ")
         assert "Crest exceeds the connected spill elevation" in text
         assert f'{scenario["dem"]["max_volume_m3"]:.2f}' in text
-    if name in ("base_only", "separate"):
+    if name in ("uniform", "base_only", "separate"):
         assert "Clogged Design / Existing Condition" in text
-        assert ("Base Only (Clean Batters)" if name == "base_only" else "Separate Base & Batters") in text
+        assert {"uniform": "Uniform (Base & Batters)", "base_only": "Base Only (Clean Batters)",
+                "separate": "Separate Base & Batters"}[name] in text
         assert "0.05 m/day / 0.06 m" in text
+    if name == "uniform":
+        assert "Batter clogged K / thickness" in text
+        assert text.count("0.05 m/day / 0.06 m") >= 2
+    if name == "base_only":
+        assert "Clean soil (no clogged layer)" in text
     if name == "separate":
         assert "0.03 m/day / 0.04 m" in text
     if name == "connected_outlet":

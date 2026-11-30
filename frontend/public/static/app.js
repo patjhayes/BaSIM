@@ -2647,8 +2647,16 @@ function generateReport() {
         const modeLabels = {uniform: "Uniform (Base & Batters)", base_only: "Base Only (Clean Batters)", separate: "Separate Base & Batters"};
         kv("Clogging mode", lastSimRequest.basin_side_infil_enabled ? modeLabels[lastSimRequest.clogging_mode] : "Base only (batters disabled)");
         kv("Base clogged K / thickness", `${lastSimRequest.basin_clogged_k_m_per_day} m/day / ${lastSimRequest.basin_clogged_thickness_m} m`);
-        if (lastSimRequest.basin_side_infil_enabled && lastSimRequest.clogging_mode === "separate") {
-            kv("Batter clogged K / thickness", `${lastSimRequest.batter_clogged_k_m_per_day} m/day / ${lastSimRequest.batter_clogged_thickness_m} m`);
+        if (lastSimRequest.basin_side_infil_enabled) {
+            if (lastSimRequest.clogging_mode === "base_only") {
+                kv("Batter clogging", "Clean soil (no clogged layer)");
+            } else {
+                const batterK = lastSimRequest.clogging_mode === "uniform"
+                    ? lastSimRequest.basin_clogged_k_m_per_day : lastSimRequest.batter_clogged_k_m_per_day;
+                const batterThickness = lastSimRequest.clogging_mode === "uniform"
+                    ? lastSimRequest.basin_clogged_thickness_m : lastSimRequest.batter_clogged_thickness_m;
+                kv("Batter clogged K / thickness", `${batterK} m/day / ${batterThickness} m`);
+            }
         }
     }
 
