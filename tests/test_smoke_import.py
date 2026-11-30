@@ -1,5 +1,7 @@
-﻿import importlib
+from fastapi import FastAPI
+
 
 def test_import_main():
-    importlib.import_module('basim')
-    assert True
+    from src.api.main import app
+
+    assert isinstance(app, FastAPI)

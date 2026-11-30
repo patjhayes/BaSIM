@@ -240,34 +240,3 @@ def sum_mvr_fractions(model_dir: str | Path) -> float:
                     pass
         return total
     return 0.0
-
-
-def lak_has_mover(model_dir: str | Path) -> bool:
-    """Check if the .lak file has MOVER in its OPTIONS block."""
-    model_dir = Path(model_dir)
-    for f in model_dir.glob("*.lak"):
-        text = f.read_text(encoding="utf-8")
-        in_opts = False
-        for line in text.splitlines():
-            stripped = line.strip().upper()
-            if stripped.startswith("BEGIN OPTIONS"):
-                in_opts = True
-                continue
-            if stripped.startswith("END OPTIONS"):
-                break
-            if in_opts and "MOVER" in stripped:
-                return True
-    return False
-
-
-def nam_has_packages(model_dir: str | Path) -> dict:
-    """Check which packages appear in the .nam file."""
-    model_dir = Path(model_dir)
-    result = {"LAK6": False, "UZF6": False, "MVR6": False}
-    for f in model_dir.glob("*.nam"):
-        text = f.read_text(encoding="utf-8")
-        for line in text.splitlines():
-            for pkg in result:
-                if pkg in line.upper():
-                    result[pkg] = True
-    return result

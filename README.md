@@ -80,6 +80,16 @@ cancelled, or broker-rejected paid jobs use the idempotent refund function.
 
 ## Tests
 
+Run the maintained backend suite:
+
+```powershell
+$env:PYTHONPATH = Join-Path (Get-Location) 'src'
+python -m pytest -q
+```
+
+Default pytest discovery is limited to `tests/`; older root and `src/` test
+scripts are not collected unless explicitly specified.
+
 Run the migrated engine and exact pinned-source parity suite:
 
 ```powershell

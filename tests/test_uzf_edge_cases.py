@@ -10,8 +10,6 @@ from conftest import (
     parse_peak_stage,
     count_uzf_cells,
     sum_mvr_fractions,
-    lak_has_mover,
-    nam_has_packages,
 )
 
 pytestmark = pytest.mark.slow
