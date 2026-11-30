@@ -33,6 +33,9 @@ def test_dem_endpoint_validates_and_returns_geometry():
     assert result["z_eff"] == 1.75
     assert result["stage_storage"][-1]["volume_m3"] == 18
     assert result["preview"]["elevations"][-1][-1] is None
+    assert result["preview"]["base_mask"] == ["111", "111", "110"]
+    assert len(result["warnings"]) == 1
+    assert result["warnings"][0].startswith("Coarse vertical resolution detected")
     inputs = dict(
         geometry_mode="stage_storage", stage_storage=result["stage_storage"],
         aspect_ratio=result["aspect_ratio"], effective_floor_m_ahd=result["z_eff"],
@@ -83,3 +86,31 @@ def test_boundary_minimum_returns_preview_for_reseeding():
     assert result["z_crest"] == 5
     assert result["base_area_m2"] == 4
     assert sum(row.count("1") for row in result["preview"]["crest_mask"]) == 4
+
+
+def test_dem_endpoint_updates_base_mask_and_warnings():
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[require_current_eula] = lambda: {"id": "test"}
+    rows = [[2] * 10 for _ in range(10)]
+    for row in range(1, 9):
+        for col in range(1, 9):
+            rows[row][col] = 0 if row in (4, 5) and col in (4, 5) else 1
+    content = (b"ncols 10\nnrows 10\nxllcorner 100\nyllcorner 200\ncellsize 1\n" +
+               "\n".join(" ".join(map(str, row)) for row in rows).encode())
+    with TestClient(app) as client:
+        results = []
+        for percentage in (10, 50):
+            response = client.post(
+                "/api/basin/extract-dem", files={"file": ("basin.asc", content)},
+                data={"epsg": "7850", "crest_elevation_m_ahd": "3",
+                      "base_slice_pct": str(percentage)},
+            )
+            assert response.status_code == 200
+            results.append(response.json())
+    narrow, wide = results
+    assert sum(row.count("1") for row in narrow["preview"]["base_mask"]) == 4
+    assert sum(row.count("1") for row in wide["preview"]["base_mask"]) == 64
+    assert len(narrow["warnings"]) == 2
+    assert len(wide["warnings"]) == 1
+    assert "pseudo-base" in narrow["warnings"][1]

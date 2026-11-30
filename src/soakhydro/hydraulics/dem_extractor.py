@@ -297,6 +297,21 @@ def extract_dem(
     angle = (math.degrees(math.atan2(axis[1], axis[0])) + 90) % 180 - 90
     centroid = np.mean(coordinates, axis=0)
     preview["crest_mask"] = ["".join("1" if cell else "0" for cell in line) for line in crest_mask]
+    preview["base_mask"] = ["".join("1" if cell else "0" for cell in line) for line in flooded]
+    elevations = np.unique(grid[valid])
+    warnings = []
+    if (np.equal(elevations, np.floor(elevations)).all()
+            or (len(elevations) > 1 and np.min(np.diff(elevations)) >= 0.5)):
+        warnings.append(
+            "Coarse vertical resolution detected (whole-metre elevation steps). "
+            "Fine slider adjustments may jump abruptly; use a sub-decimetre DEM for detailed design."
+        )
+    if area < 0.1 * table[-1]["area_m2"]:
+        warnings.append(
+            "Selected pseudo-base is very small relative to the basin footprint (<10% of crest area). "
+            "Verify the dashed rectangle covers the primary infiltrating floor so groundwater mounding "
+            "is not artificially concentrated."
+        )
     return {
         "stage_storage": table,
         "z_min": min_z,
@@ -313,4 +328,5 @@ def extract_dem(
         "max_volume_m3": table[-1]["volume_m3"],
         "spill_elevation_m_ahd": spill,
         "preview": preview,
+        "warnings": warnings,
     }

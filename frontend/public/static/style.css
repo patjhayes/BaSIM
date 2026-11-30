@@ -186,6 +186,14 @@ header nav a:hover { color: #fff; }
 #stage-csv { width: 100%; box-sizing: border-box; }
 .dem-drop { border: 1px dashed var(--border); border-radius: 6px; padding: .6rem; margin: .4rem 0; font-size: .75rem; }
 .dem-drop input { display: block; width: 100%; margin-top: .4rem; }
+.dem-legend { display: flex; flex-wrap: wrap; gap: .3rem .8rem; padding: .3rem .75rem; font-size: .7rem; }
+.dem-legend span { display: inline-flex; align-items: center; gap: .3rem; }
+.dem-legend-line { display: inline-block; width: 1.2rem; border-top: 3px solid; box-shadow: 0 0 0 1px #64748b; }
+.dem-legend-crest { border-color: #00ffff; }
+.dem-legend-base { border-color: #fff500; }
+.dem-legend-pca { border-color: #e600b5; border-top-style: dashed; }
+.dem-warnings { margin: .4rem .75rem; padding: .5rem .65rem; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; color: #92400e; font-size: .75rem; }
+.dem-warnings ul { margin: .25rem 0 0; padding-left: 1.2rem; }
 .dem-preview-controls { padding: .5rem .75rem; font-size: .75rem; }
 .dem-preview-controls p { margin: 0 0 .4rem; }
 .dem-preview-controls label, .dem-preview-controls input { display: block; width: 100%; }

@@ -171,6 +171,17 @@
     let demSeed = null;
     let demFile = null;
     let demRevision = 0;
+    let demRefreshTimer = null;
+
+    function showDemWarnings(warnings) {
+      const list = document.getElementById("dem-warning-list");
+      list.replaceChildren(...warnings.map(warning => {
+        const item = document.createElement("li");
+        item.textContent = warning;
+        return item;
+      }));
+      document.getElementById("dem-warnings").hidden = warnings.length === 0;
+    }
 
     function activeStageGeometry() {
       if (document.getElementById("inp-geometry-mode").value !== "dem")
@@ -229,8 +240,10 @@
     }
 
     function invalidateDem(clearPreview = false) {
+      clearTimeout(demRefreshTimer);
       demRevision++;
       demExtraction = null;
+      showDemWarnings([]);
       if (clearPreview) {
         demPreview = null;
         demSeed = null;
@@ -272,11 +285,13 @@
       document.getElementById("dem-crest").value = value;
       document.getElementById("dem-crest-value").textContent = Number(value).toFixed(2);
       invalidateDem();
+      demRefreshTimer = setTimeout(extractSelectedDem, 250);
     }
 
     function demBaseInput() {
       document.getElementById("dem-base-value").textContent = document.getElementById("dem-base-slider").value;
       invalidateDem();
+      demRefreshTimer = setTimeout(extractSelectedDem, 250);
     }
 
     function requestDemSeed(row, col) {
@@ -340,6 +355,7 @@
         }
         demExtraction = payload;
         demPreview = payload.preview;
+        showDemWarnings(payload.warnings || []);
         updateDemControls(payload);
         const summary = document.getElementById("dem-summary");
         summary.textContent =

@@ -508,21 +508,25 @@ function _drawDemHeatmap() {
   }));
   const overlay = window.getDemOverlay?.();
   if (overlay) {
-    const mask = preview.crest_mask;
     const pixel = scale / preview.step;
-    const inside = (r, c) => r >= 0 && r < preview.rows && c >= 0 && c < preview.cols && mask[r][c] === "1";
-    ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 1.5; ctx.beginPath();
-    for (let r = 0; r < preview.rows; r++) {
-      for (let c = 0; c < preview.cols; c++) {
-        if (!inside(r, c)) continue;
-        const x = left + c * pixel, y = top + r * pixel;
-        if (!inside(r - 1, c)) { ctx.moveTo(x, y); ctx.lineTo(x + pixel, y); }
-        if (!inside(r + 1, c)) { ctx.moveTo(x, y + pixel); ctx.lineTo(x + pixel, y + pixel); }
-        if (!inside(r, c - 1)) { ctx.moveTo(x, y); ctx.lineTo(x, y + pixel); }
-        if (!inside(r, c + 1)) { ctx.moveTo(x + pixel, y); ctx.lineTo(x + pixel, y + pixel); }
+    const drawContour = (mask, color, width) => {
+      if (!mask) return;
+      const inside = (r, c) => r >= 0 && r < preview.rows && c >= 0 && c < preview.cols && mask[r][c] === "1";
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+      for (let r = 0; r < preview.rows; r++) {
+        for (let c = 0; c < preview.cols; c++) {
+          if (!inside(r, c)) continue;
+          const x = left + c * pixel, y = top + r * pixel;
+          if (!inside(r - 1, c)) { ctx.moveTo(x, y); ctx.lineTo(x + pixel, y); }
+          if (!inside(r + 1, c)) { ctx.moveTo(x, y + pixel); ctx.lineTo(x + pixel, y + pixel); }
+          if (!inside(r, c - 1)) { ctx.moveTo(x, y); ctx.lineTo(x, y + pixel); }
+          if (!inside(r, c + 1)) { ctx.moveTo(x + pixel, y); ctx.lineTo(x + pixel, y + pixel); }
+        }
       }
-    }
-    ctx.stroke();
+      ctx.stroke();
+    };
+    drawContour(preview.crest_mask, "#00ffff", 3.5);
+    drawContour(preview.base_mask, "#fff500", 1.5);
     const [a, b, x0, d, e, y0] = preview.transform;
     const det = a * e - b * d;
     const toPixel = (x, y) => ({
@@ -535,7 +539,7 @@ function _drawDemHeatmap() {
       overlay.centroid_x + l * overlay.length_eq_m / 2 * ux - s * overlay.width_eq_m / 2 * uy,
       overlay.centroid_y + l * overlay.length_eq_m / 2 * uy + s * overlay.width_eq_m / 2 * ux,
     ));
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = "#e600b5"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
     ctx.beginPath(); corners.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
     ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
   }

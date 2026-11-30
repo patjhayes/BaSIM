@@ -16,6 +16,17 @@ from soakhydro.models.common import AEP
 from soakhydro.models.results import HydrographResult
 
 
+COARSE_WARNING = (
+    "Coarse vertical resolution detected (whole-metre elevation steps). "
+    "Fine slider adjustments may jump abruptly; use a sub-decimetre DEM for detailed design."
+)
+SMALL_BASE_WARNING = (
+    "Selected pseudo-base is very small relative to the basin footprint (<10% of crest area). "
+    "Verify the dashed rectangle covers the primary infiltrating floor so groundwater mounding "
+    "is not artificially concentrated."
+)
+
+
 def _trapezoid_tiff(angle=37, crs="EPSG:7850", transform=None):
     size, cell = 430, 0.1
     axis = (np.arange(size) + 0.5 - size / 2) * cell
@@ -111,9 +122,59 @@ def test_seeded_untrimmed_basin_excludes_lower_external_terrain():
     assert result["base_area_m2"] == 4
     assert result["z_eff"] == 1
     assert sum(row.count("1") for row in result["preview"]["crest_mask"]) == 16
+    assert result["preview"]["base_mask"] == [
+        "00000000", "00000000", "00000000", "00011000",
+        "00011000", "00000000", "00000000", "00000000",
+    ]
     wider = extract_dem("grid.asc", content, epsg=7850, seed_row=2, seed_col=2, base_slice_pct=50)
     assert wider["base_area_m2"] == 16
     assert wider["z_eff"] == pytest.approx(1.6)
+    assert wider["preview"]["base_mask"] == wider["preview"]["crest_mask"]
+
+
+def _ascii_grid(grid):
+    rows, cols = grid.shape
+    header = f"ncols {cols}\nnrows {rows}\nxllcorner 100\nyllcorner 200\ncellsize 1\n"
+    return (header + "\n".join(" ".join(map(str, row)) for row in grid)).encode()
+
+
+def test_base_mask_and_concentration_warning_update_with_slice():
+    grid = np.full((10, 10), 2.0)
+    grid[1:9, 1:9] = 1.0
+    grid[4:6, 4:6] = 0.0
+    content = _ascii_grid(grid)
+    narrow = extract_dem("basin.asc", content, 3, 7850, 10)
+    wide = extract_dem("basin.asc", content, 3, 7850, 50)
+    assert narrow["base_area_m2"] == 4
+    assert sum(row.count("1") for row in narrow["preview"]["base_mask"]) == 4
+    assert wide["base_area_m2"] == 64
+    assert sum(row.count("1") for row in wide["preview"]["base_mask"]) == 64
+    assert narrow["preview"]["base_mask"] != wide["preview"]["base_mask"]
+    assert narrow["preview"]["crest_mask"] == wide["preview"]["crest_mask"]
+    assert narrow["warnings"] == [COARSE_WARNING, SMALL_BASE_WARNING]
+    assert wide["warnings"] == [COARSE_WARNING]
+
+    exactly_ten_percent = np.ones((4, 10))
+    exactly_ten_percent[1:3, 1:3] = 0
+    boundary = extract_dem("basin.asc", _ascii_grid(exactly_ten_percent), 2, 7850, 10)
+    assert boundary["base_area_m2"] / boundary["stage_storage"][-1]["area_m2"] == 0.1
+    assert SMALL_BASE_WARNING not in boundary["warnings"]
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "warns"),
+    [(0.0, 1.0, True), (0.25, 0.75, True), (0.25, 0.74, False)],
+)
+def test_coarse_vertical_resolution_warning(low, high, warns):
+    grid = np.full((4, 4), high)
+    grid[1:3, 1:3] = low
+    result = extract_dem("basin.asc", _ascii_grid(grid), high + 1, 7850, 10)
+    assert (COARSE_WARNING in result["warnings"]) is warns
+
+
+def test_smooth_float_dem_does_not_warn_of_coarse_resolution():
+    result = extract_dem("basin.tif", _trapezoid_tiff(), 11.5)
+    assert COARSE_WARNING not in result["warnings"]
 
 
 @pytest.mark.parametrize("percentage", [0, 51, float("nan")])

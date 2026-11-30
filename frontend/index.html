@@ -35,10 +35,10 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 
   <!-- BaSIM 2D section + plan module -->
-  <script src="/static/basim-section.js?v=5"></script>
+  <script src="/static/basim-section.js?v=6"></script>
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=19" />
+  <link rel="stylesheet" href="/static/style.css?v=20" />
 </head>
 <body>
 
@@ -407,6 +407,15 @@
           <div class="preview-pane"><canvas id="plan-canvas"></canvas></div>
           <div class="preview-pane" id="dem-preview-pane" style="display:none">
             <canvas id="dem-canvas" onclick="selectDemSeed(event)" title="Click to select the basin seed"></canvas>
+            <div class="dem-legend" aria-label="DEM overlay legend">
+              <span><i class="dem-legend-line dem-legend-crest"></i>Crest contour</span>
+              <span><i class="dem-legend-line dem-legend-base"></i>Selected base contour</span>
+              <span><i class="dem-legend-line dem-legend-pca"></i>PCA equivalent rectangle</span>
+            </div>
+            <div id="dem-warnings" class="dem-warnings" role="status" aria-live="polite" hidden>
+              <strong>DEM checks</strong>
+              <ul id="dem-warning-list"></ul>
+            </div>
             <div class="dem-preview-controls">
               <p>Click the heatmap to select a basin seed.</p>
               <label for="dem-crest-slider">Crest elevation: <output id="dem-crest-value">—</output> m AHD</label>
@@ -611,6 +620,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=31"></script>
+<script src="/static/app.js?v=32"></script>
 </body>
 </html>
