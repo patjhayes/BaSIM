@@ -1319,6 +1319,17 @@ function renderWarnings(warnings) {
   banner.style.display = "block";
 }
 
+function primaryRunCondition(request) {
+  if (!request || !request.basin_use_clogged_layer) return "Clean Soil";
+  const labels = {uniform: "Uniform", base_only: "Base Only", separate: "Separate Base & Batters"};
+  const mode = request.basin_side_infil_enabled ? labels[request.clogging_mode] : "Base only (batters disabled)";
+  let condition = `Clogged Design / Existing Condition - ${mode}: Base Kc = ${request.basin_clogged_k_m_per_day} m/day, Lc = ${request.basin_clogged_thickness_m} m`;
+  if (request.basin_side_infil_enabled && request.clogging_mode === "separate") {
+    condition += `; Batter Kc = ${request.batter_clogged_k_m_per_day} m/day, Lc = ${request.batter_clogged_thickness_m} m`;
+  }
+  return condition;
+}
+
 // ── Render results ───────────────────────────────────────────────────────
 function renderResults(data) {
   simulationData = data;
@@ -1328,6 +1339,8 @@ function renderResults(data) {
   updateResultTabLabels(resultStructureType);
   document.getElementById("placeholder").style.display = "none";
   document.getElementById("results-container").style.display = "block";
+  document.getElementById("run-condition-badge").textContent = `Main simulation: ${primaryRunCondition(lastSimRequest)}`;
+  document.getElementById("clogging-start-condition").textContent = `Year 0 starting condition: ${primaryRunCondition(lastSimRequest)}`;
   destroyCharts();
 
   // ── Warnings banner (pooling / overtopping) ───
@@ -2102,7 +2115,7 @@ function renderCloggingSummaryChart(data) {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-                title: { display: true, text: "Projected Clogging Impact over Time", font: { size: 14 } },
+                title: { display: true, text: `Projected Clogging Impact - Year 0: ${lastSimRequest.basin_use_clogged_layer ? "Clogged Design / Existing Condition" : "Clean Soil"}`, font: { size: 14 } },
                 legend: { display: true, position: 'bottom' },
                 tooltip: {
                     callbacks: {
@@ -2565,7 +2578,7 @@ function generateReport() {
     kv("Capillary suction head (psi)", `${suction} m`);
     kv("Routing model", simulationData.selected_model || "Green-Ampt/Hantush");
     kv("Side / batter infiltration", lastSimRequest.basin_side_infil_enabled ? "Enabled" : "Disabled");
-    kv("Design clogging layer", lastSimRequest.basin_use_clogged_layer ? "Enabled" : "Disabled");
+    kv("Primary run condition", lastSimRequest.basin_use_clogged_layer ? "Clogged Design / Existing Condition" : "Clean Soil");
     if (lastSimRequest.basin_use_clogged_layer) {
         const modeLabels = {uniform: "Uniform (Base & Batters)", base_only: "Base Only (Clean Batters)", separate: "Separate Base & Batters"};
         kv("Clogging mode", lastSimRequest.basin_side_infil_enabled ? modeLabels[lastSimRequest.clogging_mode] : "Base only (batters disabled)");

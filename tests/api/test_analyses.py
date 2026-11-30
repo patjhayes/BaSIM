@@ -206,3 +206,68 @@ def test_stage_storage_submission_validates_before_dispatch(monkeypatch):
     assert store.created["payload"]["geometry_mode"] == "stage_storage"
     assert store.created["payload"]["stage_storage"][1]["volume_m3"] is None
     dispatch.assert_called_once()
+
+
+@pytest.mark.parametrize("mode", ["uniform", "base_only", "separate"])
+def test_main_clogging_submission_affects_routing(monkeypatch, mode):
+    from src.soakhydro.application import design
+
+    app = FastAPI()
+    app.include_router(analyses.router)
+    store = SubmissionStore()
+    app.dependency_overrides[analyses.require_current_eula] = lambda: {
+        "id": "test-user", "email": "engineer@agency.gov.au"
+    }
+    app.dependency_overrides[analyses.job_store_dependency] = lambda: store
+    dispatch = Mock()
+    monkeypatch.setattr(analyses.celery_app, "send_task", dispatch)
+    payload = {
+        "basin_base_length_m": 8, "basin_base_width_m": 5,
+        "basin_side_slope_ratio": 4, "basin_max_depth_m": 1.2,
+        "vertical_k_mm_per_hr": 50, "soil_moderation_factor": 0.5,
+        "initial_moisture_deficit": 0.2, "capillary_suction_head_m": 0.15,
+        "specific_yield": 0.25, "surface_level_m_ahd": 10,
+        "design_gwl_m_ahd": 7, "base_aquifer_level_m_ahd": 0,
+        "basin_side_infil_enabled": True, "design_drain_time_hours": 24,
+        "external_hydrographs": [{
+            "filename": "large_001h.csv", "duration_minutes": 60,
+            "timestep_minutes": 30, "time_minutes": [0, 30, 60],
+            "discharge_cms": [0, 0.3, 0], "source_format": "csv", "flow_column": "flow",
+        }],
+    }
+    with TestClient(app) as client:
+        assert client.post("/api/analyses/design", json=payload).status_code == 202
+        clean_payload = store.created["payload"]
+        clean = design.run_design_analysis(clean_payload)["model_runs"][0]
+        assert client.post("/api/analyses/design", json={
+            **payload, "basin_use_clogged_layer": False,
+            "final_k_cl_m_per_day": 0.01, "final_l_cl_m": 0.2,
+            "basin_clogged_k_m_per_day": 0.02, "basin_clogged_thickness_m": 0.1,
+        }).status_code == 202
+        clean_with_targets = design.run_design_analysis(store.created["payload"])["model_runs"][0]
+        assert clean_with_targets == clean
+        assert client.post("/api/analyses/design", json={
+            **payload, "basin_use_clogged_layer": True,
+            "basin_clogged_k_m_per_day": 0.02, "basin_clogged_thickness_m": 0.1,
+            "clogging_mode": mode, "batter_clogged_k_m_per_day": 0.05,
+            "batter_clogged_thickness_m": 0.1,
+        }).status_code == 202
+    queued = store.created["payload"]
+    assert dispatch.call_args.kwargs["args"][1] == queued
+    calls = []
+    route = design.route_through_basin
+
+    def capture_route(**kwargs):
+        calls.append(kwargs)
+        return route(**kwargs)
+
+    monkeypatch.setattr(design, "route_through_basin", capture_route)
+    clogged = design.run_design_analysis(queued)["model_runs"][0]
+    assert calls and all(
+        call["use_clogged_layer"] and call["clogging_mode"] == mode
+        and call["clogged_k_m_per_day"] == 0.02 and call["clogged_thickness_m"] == 0.1
+        and call["batter_clogged_k_m_per_day"] == 0.05
+        and call["batter_clogged_thickness_m"] == 0.1 for call in calls
+    )
+    for metric in ("peak_depth_m", "drain_time_hours", "peak_mound_height_m"):
+        assert clogged["depth_summary"][metric] != clean["depth_summary"][metric]
