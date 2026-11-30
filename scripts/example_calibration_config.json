@@ -1,0 +1,59 @@
+{
+  "geometry": {
+    "mode": "trapezoidal",
+    "base_length_m": 8,
+    "base_width_m": 5,
+    "side_slope_ratio": 4,
+    "max_depth_m": 1.2,
+    "surface_level_m_ahd": 10
+  },
+  "routing": {
+    "design_gwl_m_ahd": 7,
+    "base_aquifer_level_m_ahd": 0,
+    "initial_depth_m": 0,
+    "design_drain_time_hours": 4,
+    "soil_moderation_factor": 0.5,
+    "initial_moisture_deficit": 0.2,
+    "capillary_suction_head_m": 0.15,
+    "basin_side_infil_enabled": true,
+    "use_clogged_layer": true,
+    "clogging_mode": "uniform",
+    "clogged_thickness_m": 0.1
+  },
+  "parameters": {
+    "vertical_k_mm_per_hr": {"value": 50, "free": false},
+    "horizontal_k_mm_per_hr": {"value": 250, "free": false},
+    "specific_yield": {"value": 0.25, "free": false},
+    "clogged_k_m_per_day": {"value": 0.3, "free": true, "bounds": [0.02, 2]}
+  },
+  "optimization": {"objective": "rmse", "max_iterations": 300},
+  "events": [
+    {
+      "name": "calibration_storm",
+      "role": "calibration",
+      "start": "2025-01-01T00:00:00",
+      "end": "2025-01-01T06:00:00",
+      "timestep_minutes": 5,
+      "stage": {"path": "data/stage.csv", "value_column": "level_m_ahd"},
+      "baseline": {"anchor": "none", "window_minutes": 60},
+      "inflow": {"type": "hydrograph", "path": "data/inflow.csv"}
+    },
+    {
+      "name": "validation_storm",
+      "role": "validation",
+      "start": "2025-02-01T00:00:00",
+      "end": "2025-02-01T06:00:00",
+      "timestep_minutes": 5,
+      "stage": {"path": "data/validation_stage.csv", "value_column": "depth_m"},
+      "inflow": {
+        "type": "rainfall",
+        "path": "data/rainfall.csv",
+        "sample_interval_minutes": 5,
+        "catchment_area_ha": 2,
+        "runoff_coefficient": 0.6,
+        "initial_loss_mm": 1,
+        "time_of_concentration_min": 15
+      }
+    }
+  ]
+}
