@@ -72,9 +72,9 @@ def _route(
         surface_level_m_ahd=10.0,
         design_gwl_m_ahd=7.0,
         base_aquifer_level_m_ahd=0.0,
-        use_clogged_layer=False,
-        clogged_k_m_per_day=None,
-        clogged_thickness_m=None,
+        use_clogged_layer=kw.pop("use_clogged_layer", False),
+        clogged_k_m_per_day=kw.pop("clogged_k_m_per_day", None),
+        clogged_thickness_m=kw.pop("clogged_thickness_m", None),
         basin_side_infil_enabled=True,
         **kw,
     )
@@ -176,3 +176,47 @@ def test_irregular_groundwater_scope_uses_effective_floor():
                 effective_floor_m_ahd=7,
             ),
         )
+
+
+@pytest.mark.parametrize("irregular", [False, True])
+@pytest.mark.parametrize("mode", ["uniform", "base_only", "separate"])
+def test_clogging_modes_conserve_water_with_outflow(irregular, mode):
+    geometry = StageStorageGeometry([
+        StageStoragePoint(10, 5, 0, 5),
+        StageStoragePoint(10.3, 25, 4.5, 30),
+        StageStoragePoint(11, 80, 41.25, 100),
+    ]) if irregular else None
+    ts = _route(
+        _synthetic_hydrograph(peak_cms=0.1, n_steps=20),
+        geometry=geometry, use_clogged_layer=True,
+        clogged_k_m_per_day=0.01, clogged_thickness_m=0.1,
+        clogging_mode=mode,
+        batter_clogged_k_m_per_day=10 if mode == "separate" else None,
+        batter_clogged_thickness_m=0.1 if mode == "separate" else None,
+        hydraulic_structures=[{"type": "weir", "weir_crest_level_m_ahd": 10.5,
+                               "weir_length_m": 1.0, "weir_lining": "concrete"}],
+    )
+    for i, inflow in enumerate(ts.cumulative_inflow_m3):
+        balance = (ts.storage_volume_m3[i] + ts.cumulative_infiltration_m3[i]
+                   + ts.cumulative_overflow_m3[i] + ts.cumulative_structure_outflow_m3[i])
+        assert inflow == pytest.approx(balance, abs=1e-5)
+        assert ts.storage_volume_m3[i] >= -1e-9
+
+
+@pytest.mark.parametrize("irregular", [False, True])
+def test_clean_or_permeable_batters_infiltrate_more(irregular):
+    geometry = StageStorageGeometry([
+        StageStoragePoint(10, 40, 0, 40),
+        StageStoragePoint(11, 150, 95, 180),
+    ], hantush_area_m2=20) if irregular else None
+    args = dict(geometry=geometry, use_clogged_layer=True,
+                clogged_k_m_per_day=0.1, clogged_thickness_m=0.1)
+    hydro = _synthetic_hydrograph(peak_cms=0.02, n_steps=20)
+    uniform = _route(hydro, clogging_mode="uniform", **args)
+    base = _route(hydro, clogging_mode="base_only", **args)
+    separate = _route(hydro, clogging_mode="separate", batter_clogged_k_m_per_day=100,
+                      batter_clogged_thickness_m=0.1, **args)
+    assert max(base.depth_m) < max(uniform.depth_m)
+    assert base.cumulative_infiltration_m3[20] > uniform.cumulative_infiltration_m3[20]
+    assert base.time_minutes[-1] < uniform.time_minutes[-1]
+    assert max(separate.depth_m) == pytest.approx(max(base.depth_m), rel=0.02)

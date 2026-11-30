@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Optional, Sequence
+from typing import Any, Literal, Optional, Sequence
 
 from .gah_3d_engine import GAH3D_Basin
 from .basin_geometry import StageStorageGeometry
@@ -87,7 +87,19 @@ def route_through_basin(
     basin_side_infil_enabled: bool = True,
     hydraulic_structures: Optional[Sequence[Any]] = None,
     geometry: Optional[StageStorageGeometry] = None,
+    clogging_mode: Literal["uniform", "base_only", "separate"] = "uniform",
+    batter_clogged_k_m_per_day: Optional[float] = None,
+    batter_clogged_thickness_m: Optional[float] = None,
 ) -> SoakwellTimeSeries:
+    if clogging_mode not in ("uniform", "base_only", "separate"):
+        raise ValueError("Invalid clogging mode.")
+    if clogging_mode == "separate" and (
+        batter_clogged_k_m_per_day is None or not math.isfinite(batter_clogged_k_m_per_day)
+        or batter_clogged_k_m_per_day <= 0
+        or batter_clogged_thickness_m is None or not math.isfinite(batter_clogged_thickness_m)
+        or batter_clogged_thickness_m <= 0
+    ):
+        raise ValueError("Separate batter clogging requires positive conductivity and thickness.")
     dt_s = hydrograph.timestep_minutes * 60.0
     storm_steps = len(hydrograph.discharge_cms)
     max_drain_steps = int(
@@ -142,6 +154,15 @@ def route_through_basin(
         slope=side_slope_ratio,
         enable_batters=basin_side_infil_enabled if geometry is None else False,
         theta_deficit=max(initial_moisture_deficit, 1e-3),
+        clog_batters=(clogging_mode != "base_only" or not use_clogged_layer
+                      or not basin_side_infil_enabled),
+        k_cl_batter=(batter_clogged_k_m_per_day / 86400.0
+                     if clogging_mode == "separate" and use_clogged_layer
+                     and basin_side_infil_enabled and batter_clogged_k_m_per_day is not None
+                     else None),
+        l_cl_batter=(batter_clogged_thickness_m
+                     if clogging_mode == "separate" and use_clogged_layer
+                     and basin_side_infil_enabled else None),
     )
 
     cumulative_inflow = 0.0
@@ -264,10 +285,20 @@ def route_through_basin(
         and clogged_k_m_per_day is not None
         and clogged_thickness_m is not None
     ):
-        reason += (
-            f" Clogged-layer resistance active (Kc={clogged_k_m_per_day:.3f} m/day, "
-            f"thickness={clogged_thickness_m:.3f} m)."
-        )
+        if clogging_mode == "uniform":
+            reason += (
+                f" Clogged-layer resistance active (Kc={clogged_k_m_per_day:.3f} m/day, "
+                f"thickness={clogged_thickness_m:.3f} m)."
+            )
+        elif not basin_side_infil_enabled:
+            reason += f" Base clogging active (Kc={clogged_k_m_per_day:.3f} m/day); batter infiltration disabled."
+        elif clogging_mode == "base_only":
+            reason += f" Base-only clogging active (Kc={clogged_k_m_per_day:.3f} m/day)."
+        else:
+            reason += (
+                f" Separate clogging active (Base Kc={clogged_k_m_per_day:.3f} m/day, "
+                f"Batter Kc={batter_clogged_k_m_per_day:.3f} m/day)."
+            )
 
     return SoakwellTimeSeries(
         timestep_minutes=hydrograph.timestep_minutes,

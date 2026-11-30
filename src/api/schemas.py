@@ -6,6 +6,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 from src.soakhydro.application.geometry import BasinGeometryRequest
+from src.soakhydro.application.clogging_options import CloggingOptions
 
 
 class CatchmentInput(BaseModel):
@@ -64,7 +65,7 @@ class ExternalHydrographInput(BaseModel):
     flow_column: str = Field(min_length=1, max_length=255)
 
 
-class DesignAnalysisRequest(BasinGeometryRequest):
+class DesignAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     project_code: Optional[str] = None
     project_name: Optional[str] = Field(None, min_length=1, max_length=120)
     scenario_name: Optional[str] = Field(None, min_length=1, max_length=120)
@@ -85,9 +86,6 @@ class DesignAnalysisRequest(BasinGeometryRequest):
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
     capillary_suction_head_m: Optional[float] = Field(None, ge=0)
     specific_yield: Optional[float] = Field(None, ge=0)
-    basin_use_clogged_layer: bool = False
-    basin_clogged_k_m_per_day: Optional[float] = Field(None, gt=0)
-    basin_clogged_thickness_m: Optional[float] = Field(None, gt=0)
     basin_side_infil_enabled: bool = True
     use_live_data: bool = False
     hydraulic_structures: list[HydraulicStructureInput] = Field(default_factory=list)
@@ -96,7 +94,7 @@ class DesignAnalysisRequest(BasinGeometryRequest):
     external_hydrographs: list[ExternalHydrographInput] = Field(default_factory=list, max_length=20)
 
 
-class CloggingAnalysisRequest(BasinGeometryRequest):
+class CloggingAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     project_code: Optional[str] = None
     project_name: Optional[str] = Field(None, min_length=1, max_length=120)
     scenario_name: Optional[str] = Field(None, min_length=1, max_length=120)

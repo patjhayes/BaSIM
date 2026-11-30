@@ -226,8 +226,14 @@
       changeGeometryMode();
     }
 
+    let previousGeometryMode = "trapezoidal";
     function changeGeometryMode() {
       const mode = document.getElementById("inp-geometry-mode").value;
+      if (mode !== previousGeometryMode) {
+        document.getElementById("inp-basin-side-infil").checked = mode === "dem";
+        previousGeometryMode = mode;
+        updateBasinCloggedInputs();
+      }
       const irregular = mode !== "trapezoidal";
       document.getElementById("trapezoidal-geometry").style.display = irregular ? "none" : "";
       document.getElementById("trapezoidal-slope").style.display = irregular ? "none" : "";
@@ -542,8 +548,17 @@
       const zInput = document.getElementById("inp-basin-clogged-thickness");
       if (!useClogged || !kInput || !zInput) return;
       const enabled = !!useClogged.checked;
-      kInput.disabled = !enabled;
-      zInput.disabled = !enabled;
+      const side = document.getElementById("inp-basin-side-infil").checked;
+      const mode = document.getElementById("inp-clogging-mode");
+      const separate = enabled && side && mode.value === "separate";
+      document.getElementById("basin-clogging-settings").style.display = enabled ? "" : "none";
+      document.getElementById("basin-clogging-mode-field").style.display = side ? "" : "none";
+      document.getElementById("basin-batter-clogging").style.display = separate ? "" : "none";
+      kInput.disabled = resultsLocked || !enabled;
+      zInput.disabled = resultsLocked || !enabled;
+      mode.disabled = resultsLocked || !enabled || !side;
+      document.getElementById("inp-batter-clogged-k").disabled = resultsLocked || !separate;
+      document.getElementById("inp-batter-clogged-thickness").disabled = resultsLocked || !separate;
     }
 
     function applyBasinSoilDefaults(profileName) {
@@ -1167,11 +1182,16 @@ async function runSimulation() {
     basin_use_clogged_layer: !!document.getElementById("inp-basin-use-clogged")?.checked,
     basin_clogged_k_m_per_day: parseFloat(document.getElementById("inp-basin-clogged-k")?.value || 0.1),
     basin_clogged_thickness_m: parseFloat(document.getElementById("inp-basin-clogged-thickness")?.value || 0.1),
+    clogging_mode: document.getElementById("inp-basin-use-clogged").checked && document.getElementById("inp-basin-side-infil").checked ? document.getElementById("inp-clogging-mode").value : "uniform",
     hydraulic_structures: hydraulicStructures,
     use_live_data: true,
     climate_scenario: climate.scenario,
     climate_epoch: climate.epoch,
   };
+  if (body.clogging_mode === "separate") {
+    body.batter_clogged_k_m_per_day = parseFloat(document.getElementById("inp-batter-clogged-k").value);
+    body.batter_clogged_thickness_m = parseFloat(document.getElementById("inp-batter-clogged-thickness").value);
+  }
   if (stageGeometry) {
     body.geometry_mode = "stage_storage";
     body.stage_storage = stageGeometry.rows;
@@ -1184,12 +1204,11 @@ async function runSimulation() {
     if (geometryMode === "dem") {
       body.effective_floor_m_ahd = stageGeometry.effectiveFloor;
       body.hantush_area_m2 = stageGeometry.hantushArea;
-      body.basin_side_infil_enabled = true;
     }
   }
 
   // Keep the exact design request so the clogging assessment can reuse it
-  // (year 0 must reproduce this unclogged run exactly).
+  // (year 0 must reproduce this design run exactly).
   lastSimRequest = body;
 
   // Show progress panel with a progress bar based on number of runs complete
@@ -1497,6 +1516,10 @@ function setInputsLocked(locked) {
   }
   document.getElementById("dem-crest-slider").disabled = locked || !demPreview;
   document.getElementById("dem-base-slider").disabled = locked || !demPreview;
+  if (!locked) {
+    updateBasinAdvancedMode();
+    updateBasinCloggedInputs();
+  }
   const lockBar = document.getElementById("results-lock-bar");
   if (lockBar) lockBar.style.display = locked ? "flex" : "none";
 }
@@ -1891,7 +1914,7 @@ async function runCloggingAnalysis() {
 
     const payload = {
         // Reuse the EXACT design-run parameters so year 0 reproduces the
-        // unclogged assessment (same U, groundwater levels, design AEP, K, etc.).
+        // design assessment (same U, groundwater levels, design AEP, K, etc.).
       project_code: lastSimRequest.project_code,
       project_name: lastSimRequest.project_name,
       scenario_name: lastSimRequest.scenario_name,
@@ -1920,6 +1943,12 @@ async function runCloggingAnalysis() {
         design_gwl_m_ahd: lastSimRequest.design_gwl_m_ahd,
         base_aquifer_level_m_ahd: lastSimRequest.base_aquifer_level_m_ahd,
         basin_side_infil_enabled: lastSimRequest.basin_side_infil_enabled,
+        basin_use_clogged_layer: lastSimRequest.basin_use_clogged_layer,
+        basin_clogged_k_m_per_day: lastSimRequest.basin_clogged_k_m_per_day,
+        basin_clogged_thickness_m: lastSimRequest.basin_clogged_thickness_m,
+        clogging_mode: lastSimRequest.clogging_mode,
+        batter_clogged_k_m_per_day: lastSimRequest.batter_clogged_k_m_per_day,
+        batter_clogged_thickness_m: lastSimRequest.batter_clogged_thickness_m,
         clogging_years: cloggingYrs,
         final_k_cl_m_per_day: finalK,
         final_l_cl_m: finalL,
@@ -2535,6 +2564,16 @@ function generateReport() {
     kv("Initial moisture deficit (delta-theta)", deficit);
     kv("Capillary suction head (psi)", `${suction} m`);
     kv("Routing model", simulationData.selected_model || "Green-Ampt/Hantush");
+    kv("Side / batter infiltration", lastSimRequest.basin_side_infil_enabled ? "Enabled" : "Disabled");
+    kv("Design clogging layer", lastSimRequest.basin_use_clogged_layer ? "Enabled" : "Disabled");
+    if (lastSimRequest.basin_use_clogged_layer) {
+        const modeLabels = {uniform: "Uniform (Base & Batters)", base_only: "Base Only (Clean Batters)", separate: "Separate Base & Batters"};
+        kv("Clogging mode", lastSimRequest.basin_side_infil_enabled ? modeLabels[lastSimRequest.clogging_mode] : "Base only (batters disabled)");
+        kv("Base clogged K / thickness", `${lastSimRequest.basin_clogged_k_m_per_day} m/day / ${lastSimRequest.basin_clogged_thickness_m} m`);
+        if (lastSimRequest.clogging_mode === "separate") {
+            kv("Batter clogged K / thickness", `${lastSimRequest.batter_clogged_k_m_per_day} m/day / ${lastSimRequest.batter_clogged_thickness_m} m`);
+        }
+    }
 
     // ── 4. Groundwater ──
     heading("4. Groundwater");
@@ -2629,6 +2668,9 @@ function generateReport() {
     heading("7. Clogging Assessment (Maintenance Planning)");
     para("End-of-life performance with the agreed clogged layer applied over the analysis timeline. " +
         "Clogging parameters (K, thickness) and horizon should be agreed with the asset owner.");
+    if (lastSimRequest.clogging_mode === "separate") {
+        para("The base skin evolves over the timeline; the separate batter skin remains fixed at the design values.");
+    }
     image(_cloggingTimelineImage(cloggingTimelineData.timeline),
         "Projected peak depth and drawdown time as the basin clogs.", contentW);
     table(

@@ -47,7 +47,8 @@ class GAH3D_Basin:
     """
     def __init__(self, Ks, psi, Sy, b, L, W, D_gw, Kh=None, k_cl=None, l_cl=None,
                  slope=0.0, enable_batters=False, theta_deficit=None,
-                 mound_rise_alpha=0.0):
+                 mound_rise_alpha=0.0, k_cl_batter=None, l_cl_batter=None,
+                 clog_batters=True):
         """
         Initialize the GAH-3D Basin parameters.
 
@@ -62,6 +63,8 @@ class GAH3D_Basin:
         Kh   : Optional horizontal hydraulic conductivity (m/s). Defaults to Ks.
         k_cl : Optional clogged layer hydraulic conductivity (m/s)
         l_cl : Optional clogged layer thickness (m)
+        k_cl_batter, l_cl_batter: Optional separate batter conductivity and thickness.
+        clog_batters: Apply clogging to batters; False leaves them clean.
         slope         : Side slope (H:V) e.g., 3.0 for 3H:1V
         enable_batters: Boolean to turn on/off dynamic footprint expansion
         theta_deficit : Vadose-zone moisture deficit (dtheta) for the Green-Ampt
@@ -92,6 +95,18 @@ class GAH3D_Basin:
         self.D_gw = D_gw
         self.k_cl = k_cl
         self.l_cl = l_cl
+        if (k_cl_batter is None) != (l_cl_batter is None):
+            raise ValueError("Both batter clogging conductivity and thickness are required.")
+        if k_cl_batter is not None and (
+            not np.isfinite(k_cl_batter) or k_cl_batter <= 0
+            or not np.isfinite(l_cl_batter) or l_cl_batter <= 0
+        ):
+            raise ValueError("Batter clogging conductivity and thickness must be finite and positive.")
+        if not clog_batters and k_cl_batter is not None:
+            raise ValueError("Separate batter clogging cannot be combined with clean batters.")
+        self.k_cl_batter = k_cl_batter
+        self.l_cl_batter = l_cl_batter
+        self.clog_batters = clog_batters
         self.slope = slope
         self.enable_batters = enable_batters
         self.mound_rise_alpha = mound_rise_alpha
@@ -129,7 +144,43 @@ class GAH3D_Basin:
         self.cum_inflow = 0.0     # cumulative infiltration entering the soil (= F)
         self.cum_recharge = 0.0   # cumulative recharge reaching the water table (m)
 
-    def predict_potential_infil(self, dt, current_ponding_depth):
+    def _clogged_potential(self, fp, h, L_eff, W_eff, surface_area_m2):
+        if self.clog_batters and self.k_cl_batter is None:
+            f_potential = fp
+            if self.k_cl is not None and self.l_cl is not None and self.l_cl > 0:
+                if self.enable_batters:
+                    base_term = self.L * self.W * (h + self.l_cl) / self.l_cl
+                    side_term = 2.0 * h * (self.L + self.W) * np.sqrt(1.0 + self.slope**2) * (0.5 * h + self.l_cl) / self.l_cl
+                    corner_term = 4.0 * (h**2) * self.slope * np.sqrt(1.0 + self.slope**2) * (h / 3.0 + self.l_cl) / self.l_cl
+                    f_clogged = self.k_cl * (base_term + side_term + corner_term) / (L_eff * W_eff)
+                else:
+                    f_clogged = self.k_cl * (h + self.l_cl) / self.l_cl
+                f_potential = min(f_potential, f_clogged)
+            if surface_area_m2 is not None:
+                f_potential *= surface_area_m2 / (self.L * self.W)
+            return f_potential
+
+        base_area = self.L * self.W
+        if surface_area_m2 is not None:
+            base_area = min(surface_area_m2, base_area)
+            side_area = max(0.0, surface_area_m2 - base_area)
+            corner_area = 0.0
+        elif self.enable_batters:
+            gradient = np.sqrt(1.0 + self.slope**2)
+            side_area = 2.0 * h * (self.L + self.W) * gradient
+            corner_area = 4.0 * h**2 * self.slope * gradient
+        else:
+            side_area = corner_area = 0.0
+        base_flux = fp
+        if self.k_cl is not None and self.l_cl is not None and self.l_cl > 0:
+            base_flux = min(fp, self.k_cl * (h + self.l_cl) / self.l_cl)
+        side_flux = corner_flux = fp
+        if self.clog_batters and self.k_cl_batter is not None:
+            side_flux = min(fp, self.k_cl_batter * (0.5 * h + self.l_cl_batter) / self.l_cl_batter)
+            corner_flux = min(fp, self.k_cl_batter * (h / 3.0 + self.l_cl_batter) / self.l_cl_batter)
+        return (base_area * base_flux + side_area * side_flux + corner_area * corner_flux) / (L_eff * W_eff)
+
+    def predict_potential_infil(self, dt, current_ponding_depth, surface_area_m2=None):
         """
         Predict the soil's POTENTIAL infiltration capacity (m/s) for this step
         WITHOUT modifying any state. The caller must cap this to the available
@@ -173,19 +224,7 @@ class GAH3D_Basin:
                 fp = 1.0e9       # infinite initial suction (phase 4: fp = 1000)
             else:
                 fp = self.Ks * (1.0 + (self.psi + h) * dtheta / F_old)
-        f_potential = fp
-
-        # Clogged-layer cap (Darcy through the clogging skin; with batters the
-        # side/corner batter areas are included, matching the legacy CloggedModel).
-        if self.k_cl is not None and self.l_cl is not None and self.l_cl > 0:
-            if self.enable_batters:
-                base_term = self.L * self.W * (h + self.l_cl) / self.l_cl
-                side_term = 2.0 * h * (self.L + self.W) * np.sqrt(1.0 + self.slope**2) * (0.5 * h + self.l_cl) / self.l_cl
-                corner_term = 4.0 * (h**2) * self.slope * np.sqrt(1.0 + self.slope**2) * (h / 3.0 + self.l_cl) / self.l_cl
-                f_clogged = self.k_cl * (base_term + side_term + corner_term) / (L_eff * W_eff)
-            else:
-                f_clogged = self.k_cl * (h + self.l_cl) / self.l_cl
-            f_potential = min(f_potential, f_clogged)
+        f_potential = self._clogged_potential(fp, h, L_eff, W_eff, surface_area_m2)
 
         # Flux expressed per unit BASE area so the caller's (f * L * W * dt)
         # equals the true 3D volumetric infiltration through the footprint.
@@ -253,22 +292,7 @@ class GAH3D_Basin:
                 fp = 1.0e9       # infinite initial suction (phase 4: fp = 1000)
             else:
                 fp = self.Ks * (1.0 + (self.psi + h) * dtheta / F_old)
-        f_potential = fp
-
-        # Clogged-layer cap (Darcy through the clogging skin; with batters the
-        # side/corner batter areas are included, matching the legacy CloggedModel).
-        if self.k_cl is not None and self.l_cl is not None and self.l_cl > 0:
-            if self.enable_batters:
-                base_term = self.L * self.W * (h + self.l_cl) / self.l_cl
-                side_term = 2.0 * h * (self.L + self.W) * np.sqrt(1.0 + self.slope**2) * (0.5 * h + self.l_cl) / self.l_cl
-                corner_term = 4.0 * (h**2) * self.slope * np.sqrt(1.0 + self.slope**2) * (h / 3.0 + self.l_cl) / self.l_cl
-                f_clogged = self.k_cl * (base_term + side_term + corner_term) / (L_eff * W_eff)
-            else:
-                f_clogged = self.k_cl * (h + self.l_cl) / self.l_cl
-            f_potential = min(f_potential, f_clogged)
-
-        if surface_area_m2 is not None:
-            f_potential *= surface_area_m2 / (self.L * self.W)
+        f_potential = self._clogged_potential(fp, h, L_eff, W_eff, surface_area_m2)
 
         # ---- 1b. Available-water limit (phase 4: f = min(fp, avail_water)) ---
         # Cap the potential to the water actually on the surface this step.
@@ -276,6 +300,8 @@ class GAH3D_Basin:
             f_avail = available_water_depth / dt
         else:
             f_avail = h / dt if h > 0 else 0.0
+        if not self.clog_batters or self.k_cl_batter is not None:
+            f_avail *= (self.L * self.W) / (L_eff * W_eff)
         f_actual = min(f_potential, f_avail)
 
         # ---- 2. Vadose breakthrough (phase 4 volume balance, fixed capacity) -

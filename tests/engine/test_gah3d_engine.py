@@ -47,6 +47,47 @@ def test_green_ampt_flux_is_at_least_ks():
     assert f >= basin.Ks - 1e-15
 
 
+@pytest.mark.parametrize("surface_area", [None, 400.0])
+def test_two_zone_clogging_caps_each_area_and_matches_step(surface_area):
+    basin = _make_basin(
+        Ks=1e-4, k_cl=1e-6, l_cl=0.1, k_cl_batter=2e-6,
+        l_cl_batter=0.2, slope=4, enable_batters=surface_area is None,
+    )
+    basin.F = 0.1
+    h = 0.5
+    fp = basin.Ks * (1 + (basin.psi + h) * basin.Sy / basin.F)
+    if surface_area is None:
+        side = 2 * h * (basin.L + basin.W) * math.sqrt(17)
+        corner = 4 * h**2 * 4 * math.sqrt(17)
+    else:
+        side, corner = 200.0, 0.0
+    expected = (
+        200 * min(fp, 1e-6 * (h + 0.1) / 0.1)
+        + side * min(fp, 2e-6 * (0.5 * h + 0.2) / 0.2)
+        + corner * min(fp, 2e-6 * (h / 3 + 0.2) / 0.2)
+    ) / 200
+    predicted = basin.predict_potential_infil(60, h, surface_area_m2=surface_area)
+    assert predicted == pytest.approx(expected)
+    assert basin.step(60, h, available_water_depth=1, surface_area_m2=surface_area) == pytest.approx(expected)
+
+
+def test_two_zone_clean_batters_and_water_limit():
+    basin = _make_basin(Ks=1e-4, k_cl=1e-6, l_cl=0.1, slope=4,
+                        enable_batters=True, clog_batters=False)
+    predicted = basin.predict_potential_infil(60, 0.5)
+    assert predicted > _make_basin(Ks=1e-4, k_cl=1e-6, l_cl=0.1,
+                                   slope=4, enable_batters=True).predict_potential_infil(60, 0.5)
+    assert basin.step(60, 0.5, available_water_depth=1e-5) <= 1e-5 / 60
+
+
+def test_equal_skins_match_uniform_when_all_zones_skin_limited():
+    args = dict(Ks=1e-3, k_cl=1e-6, l_cl=0.1, slope=4, enable_batters=True)
+    uniform = _make_basin(**args)
+    separate = _make_basin(**args, k_cl_batter=1e-6, l_cl_batter=0.1)
+    assert separate.predict_potential_infil(60, 0.5) == pytest.approx(
+        uniform.predict_potential_infil(60, 0.5))
+
+
 @pytest.mark.parametrize("h", [0.0, 0.5])
 @pytest.mark.parametrize("method", ["predict_potential_infil", "step"])
 def test_green_ampt_head_is_psi_plus_h_times_dtheta_over_f(h, method):

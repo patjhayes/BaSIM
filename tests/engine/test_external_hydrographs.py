@@ -148,6 +148,53 @@ def test_external_clogging_preserves_controlling_event_provenance():
     assert result["timeline"][0]["source_filename"] == "large_001h.csv"
 
 
+def test_separate_clogging_contract_design_and_maintenance(monkeypatch):
+    from soakhydro.application import clogging
+
+    skin = {
+        "basin_use_clogged_layer": True,
+        "basin_clogged_k_m_per_day": 0.02,
+        "basin_clogged_thickness_m": 0.1,
+        "clogging_mode": "separate",
+        "batter_clogged_k_m_per_day": 0.3,
+        "batter_clogged_thickness_m": 0.05,
+    }
+    inputs = {**_basin_inputs(), **skin, "external_hydrographs": _external_hydrographs()}
+    design = run_design_analysis(DesignAnalysisRequest.model_validate(inputs).model_dump())
+    maintenance = CloggingAnalysisRequest.model_validate({
+        **inputs, "latitude": -31.95, "longitude": 115.86, "catchments": [],
+        "design_aep_percent": 5, "critical_duration_minutes": 60,
+        "critical_pattern_rank": 1, "clogging_years": 2,
+        "final_k_cl_m_per_day": 0.005, "final_l_cl_m": 0.2,
+    })
+    calls = []
+    route = clogging.route_through_basin
+
+    def capture_route(**kwargs):
+        calls.append(kwargs)
+        return route(**kwargs)
+
+    monkeypatch.setattr(clogging, "route_through_basin", capture_route)
+    timeline = run_clogging_analysis(maintenance.model_dump())["timeline"]
+    assert "Separate clogging active" in design["model_selection_reason"]
+    assert design["basin_geometry"]["batter_clogged_k_m_per_day"] == 0.3
+    assert timeline[0]["depth_summary"] == design["model_runs"][0]["depth_summary"]
+    assert timeline[0]["drawdown_summary"] == design["model_runs"][0]["drawdown_summary"]
+    assert [year["k_cl_m_per_day"] for year in timeline] == pytest.approx([0.02, 0.01, 0.005])
+    assert [year["l_cl_m"] for year in timeline] == pytest.approx([0.1, 0.15, 0.2])
+    assert all(call["batter_clogged_k_m_per_day"] == 0.3
+               and call["batter_clogged_thickness_m"] == 0.05 for call in calls)
+    with pytest.raises(ValidationError, match="Separate batter clogging"):
+        DesignAnalysisRequest.model_validate({**inputs, "batter_clogged_thickness_m": None})
+
+
+def test_explicit_uniform_clogging_matches_legacy_request():
+    inputs = {**_basin_inputs(), "external_hydrographs": _external_hydrographs(),
+              "basin_use_clogged_layer": True, "basin_clogged_k_m_per_day": 0.02,
+              "basin_clogged_thickness_m": 0.1}
+    assert run_design_analysis(inputs) == run_design_analysis({**inputs, "clogging_mode": "uniform"})
+
+
 def _stage_storage():
     return {
         "geometry_mode": "stage_storage",

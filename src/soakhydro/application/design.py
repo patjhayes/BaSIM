@@ -14,6 +14,7 @@ from .common import (
     timeseries_to_dict,
 )
 from .geometry import BasinGeometryRequest, geometry_result
+from .clogging_options import CloggingOptions
 from ..climate_change import apply_climate_change_factors
 from ..external_hydrographs import hydrograph_result_from_external
 from ..hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
@@ -46,7 +47,7 @@ class HydraulicStructureInput(BaseModel):
     pit_opening_ratio: Optional[float] = Field(0.5, gt=0, le=1)
 
 
-class DesignRequest(BasinGeometryRequest):
+class DesignRequest(BasinGeometryRequest, CloggingOptions):
     project_name: Optional[str] = None
     scenario_name: Optional[str] = None
     latitude: float = Field(-31.95, ge=-44.0, le=-10.0)
@@ -66,9 +67,6 @@ class DesignRequest(BasinGeometryRequest):
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
     capillary_suction_head_m: Optional[float] = Field(None, ge=0)
     specific_yield: Optional[float] = Field(None, ge=0)
-    basin_use_clogged_layer: bool = False
-    basin_clogged_k_m_per_day: Optional[float] = Field(None, gt=0)
-    basin_clogged_thickness_m: Optional[float] = Field(None, gt=0)
     basin_side_infil_enabled: bool = True
     use_live_data: bool = False
     hydraulic_structures: list[HydraulicStructureInput] = Field(default_factory=list)
@@ -252,6 +250,9 @@ def run_design_analysis(
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=request.hydraulic_structures,
             geometry=geometry,
+            clogging_mode=request.clogging_mode,
+            batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
+            batter_clogged_thickness_m=request.batter_clogged_thickness_m,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -440,6 +441,12 @@ def run_design_analysis(
     }
     if geometry is not None:
         result["basin_geometry"].update(geometry_result(geometry))
+    if request.clogging_mode != "uniform" and request.basin_use_clogged_layer:
+        result["basin_geometry"].update({
+            "clogging_mode": request.clogging_mode,
+            "batter_clogged_k_m_per_day": request.batter_clogged_k_m_per_day,
+            "batter_clogged_thickness_m": request.batter_clogged_thickness_m,
+        })
     if request.scenario_name:
         result["scenario_name"] = request.scenario_name
     return result
@@ -492,6 +499,9 @@ def _run_external_design(
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=request.hydraulic_structures,
             geometry=geometry,
+            clogging_mode=request.clogging_mode,
+            batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
+            batter_clogged_thickness_m=request.batter_clogged_thickness_m,
         )
         routed.append((external, hydrograph, timeseries))
         _emit(
@@ -597,4 +607,11 @@ def _run_external_design(
     }
     if geometry is not None:
         result["basin_geometry"].update(geometry_result(geometry))
+    if request.clogging_mode != "uniform" and request.basin_use_clogged_layer:
+        result["basin_geometry"].update({
+            "clogging_mode": request.clogging_mode,
+            "batter_clogged_k_m_per_day": request.batter_clogged_k_m_per_day,
+            "batter_clogged_thickness_m": request.batter_clogged_thickness_m,
+        })
+        result["model_selection_reason"] = depth_event[2].model_selection_reason
     return result

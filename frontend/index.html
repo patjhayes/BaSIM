@@ -240,6 +240,32 @@
             <label>Side Slope (1:X)</label>
             <input type="number" id="inp-basin-side-slope" value="4" step="0.1" min="0.5" />
           </div>
+          <div class="toggle-row">
+            <input type="checkbox" id="inp-basin-side-infil" onchange="updateBasinCloggedInputs()" />
+            <label for="inp-basin-side-infil">Enable side / batter infiltration</label>
+          </div>
+          <h4 style="font-size:.82rem;color:var(--primary);margin-top:1rem">Clogging Layer</h4>
+          <div class="toggle-row">
+            <input type="checkbox" id="inp-basin-use-clogged" />
+            <label for="inp-basin-use-clogged">Enable design clogging layer</label>
+          </div>
+          <div id="basin-clogging-settings">
+            <div class="row">
+              <div class="field"><label for="inp-basin-clogged-k">Base clogged K (m/day)</label><input id="inp-basin-clogged-k" type="number" value="0.1" min="0.001" step="any"></div>
+              <div class="field"><label for="inp-basin-clogged-thickness">Base clogged thickness (m)</label><input id="inp-basin-clogged-thickness" type="number" value="0.1" min="0.001" step="any"></div>
+            </div>
+            <div class="field" id="basin-clogging-mode-field"><label for="inp-clogging-mode">Clogging mode</label>
+              <select id="inp-clogging-mode" onchange="updateBasinCloggedInputs()">
+                <option value="uniform">Uniform (Base &amp; Batters)</option>
+                <option value="base_only">Base Only (Clean Batters)</option>
+                <option value="separate">Separate Base &amp; Batters</option>
+              </select>
+            </div>
+            <div class="row" id="basin-batter-clogging">
+              <div class="field"><label for="inp-batter-clogged-k">Batter clogged K (m/day)</label><input id="inp-batter-clogged-k" type="number" value="0.1" min="0.001" step="any"></div>
+              <div class="field"><label for="inp-batter-clogged-thickness">Batter clogged thickness (m)</label><input id="inp-batter-clogged-thickness" type="number" value="0.1" min="0.001" step="any"></div>
+            </div>
+          </div>
           <div class="field">
             <label>Max Depth (m)</label>
             <input type="number" id="inp-basin-depth" value="1.2" step="0.1" min="0.1" />
@@ -620,6 +646,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=32"></script>
+<script src="/static/app.js?v=33"></script>
 </body>
 </html>

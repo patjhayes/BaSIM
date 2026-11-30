@@ -14,6 +14,7 @@ from .common import (
     timeseries_to_dict,
 )
 from .geometry import BasinGeometryRequest
+from .clogging_options import CloggingOptions
 from ..external_hydrographs import hydrograph_result_from_external
 from ..config import DEFAULT_DURATIONS_MIN
 from ..hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
@@ -24,7 +25,7 @@ from ..pipeline import DataRepository, run_full_pipeline
 ProgressCallback = Callable[[dict[str, Any]], None]
 
 
-class CloggingRequest(BasinGeometryRequest):
+class CloggingRequest(BasinGeometryRequest, CloggingOptions):
     project_name: Optional[str] = None
     scenario_name: Optional[str] = None
     latitude: float
@@ -65,8 +66,9 @@ def prepare_clogging_analysis(
                 (external, hydrograph_result_from_external(external, index))
                 for index, external in enumerate(request.external_hydrographs)
             ],
-            "initial_k": request.vertical_k_mm_per_hr / 1000.0 / 3600.0 * 86400.0,
-            "initial_l": 0.001,
+            "initial_k": (request.basin_clogged_k_m_per_day if request.basin_use_clogged_layer
+                          else request.vertical_k_mm_per_hr / 1000.0 / 3600.0 * 86400.0),
+            "initial_l": request.basin_clogged_thickness_m if request.basin_use_clogged_layer else 0.001,
             "num_years": max(1, request.clogging_years),
             "max_capacity": max_capacity,
         }
@@ -97,8 +99,9 @@ def prepare_clogging_analysis(
     return {
         "design_aep": design_aep,
         "report": report,
-        "initial_k": request.vertical_k_mm_per_hr / 1000.0 / 3600.0 * 86400.0,
-        "initial_l": 0.001,
+        "initial_k": (request.basin_clogged_k_m_per_day if request.basin_use_clogged_layer
+                      else request.vertical_k_mm_per_hr / 1000.0 / 3600.0 * 86400.0),
+        "initial_l": request.basin_clogged_thickness_m if request.basin_use_clogged_layer else 0.001,
         "num_years": max(1, request.clogging_years),
         "max_capacity": max_capacity,
     }
@@ -149,12 +152,15 @@ def route_clogging_year(
             surface_level_m_ahd=request.surface_level_m_ahd,
             design_gwl_m_ahd=request.design_gwl_m_ahd,
             base_aquifer_level_m_ahd=request.base_aquifer_level_m_ahd,
-            use_clogged_layer=fraction > 0.0,
+            use_clogged_layer=request.basin_use_clogged_layer or fraction > 0.0,
             clogged_k_m_per_day=current_k,
             clogged_thickness_m=current_l,
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=None,
             geometry=geometry,
+            clogging_mode=request.clogging_mode,
+            batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
+            batter_clogged_thickness_m=request.batter_clogged_thickness_m,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -243,12 +249,15 @@ def _route_external_clogging_year(
             surface_level_m_ahd=request.surface_level_m_ahd,
             design_gwl_m_ahd=request.design_gwl_m_ahd,
             base_aquifer_level_m_ahd=request.base_aquifer_level_m_ahd,
-            use_clogged_layer=fraction > 0.0,
+            use_clogged_layer=request.basin_use_clogged_layer or fraction > 0.0,
             clogged_k_m_per_day=current_k,
             clogged_thickness_m=current_l,
             basin_side_infil_enabled=request.basin_side_infil_enabled,
             hydraulic_structures=None,
             geometry=geometry,
+            clogging_mode=request.clogging_mode,
+            batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
+            batter_clogged_thickness_m=request.batter_clogged_thickness_m,
         )
         routed.append((external, hydrograph, timeseries))
 
