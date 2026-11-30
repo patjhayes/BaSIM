@@ -95,6 +95,19 @@ python -m pytest -q
 The PDF scenario tests invoke the frontend report generator with Node.js and
 require `npm ci` in `frontend` as well as `requirements-dev.txt`.
 
+The Hantush benchmark compares three five-day routing runs and a batch of 50
+one-day calibration-style runs against output arrays from pre-optimization
+commit `6b9bad5`:
+
+```powershell
+python scripts\benchmark_engine.py --compare-reference scripts\hantush_baseline.npz
+```
+
+Timings are medians of three samples and depend on the machine and load.
+The accompanying timing JSON files record the original comparison environment.
+Non-integer or changing timesteps and changing footprints use the general
+convolution path to preserve timestamp and kernel arithmetic.
+
 Default pytest discovery is limited to `tests/`; older root and `src/` test
 scripts are not collected unless explicitly specified.
 

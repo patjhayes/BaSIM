@@ -32,6 +32,50 @@ rock-lining design tool.
 import numpy as np
 from scipy.special import erf
 
+
+class _HistoryList(list):
+    """Keep the original mutable list interface while detecting external edits."""
+
+    def __init__(self, values, changed):
+        super().__init__(values)
+        self._changed = changed
+
+    def _mutate(method):
+        def mutate(self, *args, **kwargs):
+            result = method(self, *args, **kwargs)
+            if hasattr(self, "_changed"):
+                self._changed()
+            return result
+        return mutate
+
+    append = _mutate(list.append)
+    extend = _mutate(list.extend)
+    insert = _mutate(list.insert)
+    pop = _mutate(list.pop)
+    remove = _mutate(list.remove)
+    clear = _mutate(list.clear)
+    reverse = _mutate(list.reverse)
+    sort = _mutate(list.sort)
+    __setitem__ = _mutate(list.__setitem__)
+    __delitem__ = _mutate(list.__delitem__)
+    __iadd__ = _mutate(list.__iadd__)
+    __imul__ = _mutate(list.__imul__)
+
+
+def _history_property(name):
+    def get(instance):
+        return getattr(instance, "_" + name)
+
+    def set_(instance, values):
+        if values is getattr(instance, "_" + name, None):
+            instance._mark_history_dirty()
+            return
+        setattr(instance, "_" + name, _HistoryList(values, instance._mark_history_dirty))
+        instance._mark_history_dirty()
+
+    return property(get, set_)
+
+
 class GAH3D_Basin:
     """
     BaSIM Engine — infiltration + mounding core.
@@ -134,15 +178,116 @@ class GAH3D_Basin:
         self.F = 0.0
 
         # History arrays for the Hantush time-superposition (convolution)
-        self.t_history = []
-        self.R_history = []
-        self.L_history = []
-        self.W_history = []
+        self._history_dirty = False
+        self._t_history = _HistoryList([], self._mark_history_dirty)
+        self._R_history = _HistoryList([], self._mark_history_dirty)
+        self._L_history = _HistoryList([], self._mark_history_dirty)
+        self._W_history = _HistoryList([], self._mark_history_dirty)
+        self._capacity = 1024
+        self._times = np.empty(self._capacity, dtype=np.float64)
+        self._recharge = np.empty(self._capacity, dtype=np.float64)
+        self._lengths = np.empty(self._capacity, dtype=np.float64)
+        self._widths = np.empty(self._capacity, dtype=np.float64)
+        self._lags = np.empty(self._capacity, dtype=np.float64)
+        self._scratch_tau = np.empty(self._capacity, dtype=np.float64)
+        self._scratch_kernel = np.empty(self._capacity, dtype=np.float64)
+        self._scratch_width = np.empty(self._capacity, dtype=np.float64)
+        self._n_steps = 0
+        self._first_nonzero_r = None
+        self._lag_count = 0
+        self._cache_valid = True
+        self._cache_dt = None
+        self._cache_parameters = (self.L, self.W, self.alpha)
+        self._cached_current_kernel = None
 
         # Mass-balance accumulators (phase 4 subsurface identity:
         # F = deficit_filled + cum_recharge, exact by construction)
         self.cum_inflow = 0.0     # cumulative infiltration entering the soil (= F)
         self.cum_recharge = 0.0   # cumulative recharge reaching the water table (m)
+
+    t_history = _history_property("t_history")
+    R_history = _history_property("R_history")
+    L_history = _history_property("L_history")
+    W_history = _history_property("W_history")
+
+    def _mark_history_dirty(self):
+        self._history_dirty = True
+
+    def _ensure_capacity(self, needed):
+        if needed <= self._capacity:
+            return
+        capacity = max(needed, self._capacity * 2)
+        for name in ("_times", "_recharge", "_lengths", "_widths", "_lags",
+                     "_scratch_tau", "_scratch_kernel", "_scratch_width"):
+            old = getattr(self, name)
+            new = np.empty(capacity, dtype=np.float64)
+            new[:len(old)] = old
+            setattr(self, name, new)
+        self._capacity = capacity
+
+    def _sync_history(self):
+        if not self._history_dirty:
+            return
+        histories = (self.t_history, self.R_history, self.L_history, self.W_history)
+        n = len(histories[0])
+        if any(len(history) != n for history in histories):
+            raise ValueError("Hantush history lists must have equal lengths.")
+        self._ensure_capacity(n + 1)
+        for buffer, history in zip(
+                (self._times, self._recharge, self._lengths, self._widths), histories):
+            buffer[:n] = history
+        self._n_steps = n
+        nonzero = np.flatnonzero(self._recharge[:n])
+        self._first_nonzero_r = int(nonzero[0]) if nonzero.size else None
+        self._cache_valid = False
+        self._history_dirty = False
+
+    def _hantush_sum(self, dt, L_eff, W_eff):
+        """Return the previous recharge sum and current-step kernel."""
+        self._sync_history()
+        n = self._n_steps
+        self._ensure_capacity(n + 1)
+        if self._cache_dt is None:
+            self._cache_dt = dt
+        # Integer seconds retain exact accumulated timestamps in float64.
+        if (dt != self._cache_dt or dt <= 0 or not float(dt).is_integer()
+                or self.time != (n + 1) * dt or self.time > 2**53
+                or L_eff != self.L or W_eff != self.W
+                or (self.L, self.W, self.alpha) != self._cache_parameters):
+            self._cache_valid = False
+        if self._cache_valid and self._cached_current_kernel is not None:
+            current_kernel = self._cached_current_kernel
+        else:
+            denom = np.sqrt(4.0 * self.alpha * 1e-8)
+            current_kernel = erf((L_eff / 2.0) / denom) * erf((W_eff / 2.0) / denom)
+            if self._cache_valid:
+                self._cached_current_kernel = current_kernel
+        first = self._first_nonzero_r
+        if first is None:
+            return 0.0, current_kernel
+        if self._cache_valid:
+            lag = n - first
+            if self._lag_count < lag:
+                denom = np.sqrt(4.0 * self.alpha * (lag * dt))
+                self._lags[lag - 1] = erf((self.L / 2.0) / denom) * erf((self.W / 2.0) / denom)
+                self._lag_count = lag
+            return float(np.dot(self._recharge[first:n], self._lags[:lag][::-1])), current_kernel
+        count = n - first
+        denom = self._scratch_tau[:count]
+        kernel = self._scratch_kernel[:count]
+        width = self._scratch_width[:count]
+        np.subtract(self.time, self._times[first:n], out=denom)
+        np.maximum(denom, 1e-8, out=denom)
+        np.multiply(4.0 * self.alpha, denom, out=denom)
+        np.sqrt(denom, out=denom)
+        np.divide(self._lengths[first:n], 2.0, out=kernel)
+        np.divide(kernel, denom, out=kernel)
+        erf(kernel, out=kernel)
+        np.divide(self._widths[first:n], 2.0, out=width)
+        np.divide(width, denom, out=width)
+        erf(width, out=width)
+        np.multiply(kernel, width, out=kernel)
+        return float(np.dot(self._recharge[first:n], kernel)), current_kernel
 
     def _clogged_potential(self, fp, h, L_eff, W_eff, surface_area_m2):
         if self.clog_batters and self.k_cl_batter is None:
@@ -332,14 +477,8 @@ class GAH3D_Basin:
         # limiting recharge back-calculated. This is the phase 4 GAH-2D
         # back-calculation throttle, ported to the linear Hantush kernel where
         # the inversion is trivial (the kernel is linear in R).
-        t_arr = np.array(self.t_history + [self.time])
-        R_arr = np.array(self.R_history + [w_tent])
-        L_arr = np.array(self.L_history + [L_eff])
-        W_arr = np.array(self.W_history + [W_eff])
-        taus = np.maximum(self.time - t_arr, 1e-8)
-        denom = np.sqrt(4.0 * self.alpha * taus)
-        kernel = erf((L_arr / 2.0) / denom) * erf((W_arr / 2.0) / denom)
-        H_tent = np.sum(R_arr * kernel) * (dt / self.Sy)
+        past_sum, K_N = self._hantush_sum(dt, L_eff, W_eff)
+        H_tent = (past_sum + w_tent * K_N) * (dt / self.Sy)
 
         # Mound cap: basin bottom (L = D_gw) plus the permitted rise
         # (alpha * h_pond). Phase 4: mound_target = L + alpha * SH.
@@ -348,11 +487,10 @@ class GAH3D_Basin:
         H_cap = h if L <= 1e-9 else L + self.mound_rise_alpha * h
 
         if L <= 1e-9 and mound_fits_surface is not None:
-            past_sum = np.sum(np.array(self.R_history) * kernel[:-1]) if self.R_history else 0.0
             area_ratio = (L_eff * W_eff) / (self.L * self.W)
 
             def mound_for(recharge):
-                return (past_sum + recharge * kernel[-1]) * dt / self.Sy
+                return (past_sum + recharge * K_N) * dt / self.Sy
 
             if not mound_fits_surface(0.0, mound_for(0.0)):
                 raise ValueError("Surface water is below the existing groundwater mound.")
@@ -374,11 +512,6 @@ class GAH3D_Basin:
             # Linear kernel: H_cap = (dt/Sy) * (past_sum + R_max * K_N)
             #   past_sum = sum of (R_j * K_j) over all PREVIOUS steps (j < N)
             #   K_N      = kernel value for the current step
-            if len(self.R_history) > 0:
-                past_sum = np.sum(np.array(self.R_history) * kernel[:-1])
-            else:
-                past_sum = 0.0
-            K_N = kernel[-1]
             if K_N > 1e-12:
                 R_max = (H_cap * self.Sy / dt - past_sum) / K_N
             else:
@@ -411,10 +544,16 @@ class GAH3D_Basin:
         self.cum_inflow += f_actual_base * dt       # cumulative infiltration per BASE area
         self.Z_f = min(self.F / dtheta, L)         # wetting-front depth (capped at water table)
         self.H_m = H_m_new
-        self.t_history.append(self.time)
-        self.R_history.append(R)
-        self.L_history.append(L_eff)
-        self.W_history.append(W_eff)
+        n = self._n_steps
+        self._times[n], self._recharge[n] = self.time, R
+        self._lengths[n], self._widths[n] = L_eff, W_eff
+        self._n_steps += 1
+        if self._first_nonzero_r is None and R != 0:
+            self._first_nonzero_r = n
+        list.append(self.t_history, self.time)
+        list.append(self.R_history, R)
+        list.append(self.L_history, L_eff)
+        list.append(self.W_history, W_eff)
         self.cum_recharge += R * dt                 # recharge per footprint area (matches Hantush kernel)
 
         return f_actual_base
