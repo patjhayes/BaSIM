@@ -1,0 +1,133 @@
+import { test, expect } from "@playwright/test";
+import { installBrowserShims } from "../support/browser-shims.js";
+import { demResponse, designResult, syntheticAscii } from "../support/fixtures.js";
+
+async function setup(page, { error } = {}) {
+  const calls = [];
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() !== "error") return;
+    if (error && message.text().includes(`server responded with a status of ${error.status}`)) return;
+    errors.push(message.text());
+  });
+  await page.addInitScript(installBrowserShims);
+  await page.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== "127.0.0.1") {
+      await route.fulfill({ status: 200, contentType: url.pathname.endsWith(".css") ? "text/css" : "application/javascript", body: "" });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    let response;
+    let status = 200;
+    if (url.pathname === "/api/basin/extract-dem") {
+      const body = request.postData();
+      const value = name => body.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]+)`))?.[1];
+      const base = Number(value("base_slice_pct"));
+      const crest = Number(value("crest_elevation_m_ahd") || 12);
+      calls.push({ type: "dem", base, crest });
+      response = demResponse({ base, crest });
+    } else if (url.pathname === "/api/analyses/design") {
+      calls.push({ type: "design", body: request.postDataJSON() });
+      status = error?.status || 200;
+      response = error?.body || { job_id: "job-1", status: "queued" };
+    } else if (url.pathname.endsWith("/events")) {
+      response = { events: [], next: 0 };
+    } else if (url.pathname === "/api/jobs/job-1") {
+      response = { status: "completed" };
+    } else if (url.pathname === "/api/jobs/job-1/result") {
+      response = designResult;
+    } else if (url.pathname === "/api/soil-profiles") {
+      response = [{ name: "Sand", specific_yield: 0.27 }];
+    } else if (url.pathname === "/api/soil-type") {
+      response = { soil_type: "Sand" };
+    } else {
+      throw new Error(`Unexpected API request: ${url.pathname}`);
+    }
+    await route.fulfill({ status, json: response });
+  });
+  await page.route("**/static/LGA/*.geojson", route =>
+    route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
+  await page.goto("/");
+  await page.locator("#inp-kh").fill("2");
+  return { calls, errors };
+}
+
+async function inputSlider(page, selector, value) {
+  await page.locator(selector).evaluate((element, next) => {
+    element.value = String(next);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  }, value);
+}
+
+test("DEM upload shows real canvas overlays, live slider values and non-blocking warnings", async ({ page }) => {
+  const { calls, errors } = await setup(page);
+  await page.getByLabel("DEM Upload").check();
+  await page.locator("#dem-epsg").fill("7850");
+  await page.locator("#dem-file").setInputFiles({ name: "basin.asc", mimeType: "text/plain", buffer: Buffer.from(syntheticAscii) });
+  await expect(page.locator("#dem-status")).toHaveText("DEM extracted.");
+  await expect(page.locator(".dem-legend")).toContainText("Crest contour");
+  await expect(page.locator(".dem-legend")).toContainText("Selected base contour");
+  await expect(page.locator(".dem-legend")).toContainText("PCA equivalent rectangle");
+  expect(await page.evaluate(() => window.__demStrokes)).toEqual(expect.arrayContaining(["#00ffff", "#fff500", "#e600b5"]));
+  await expect(page.locator("#dem-warnings")).toBeVisible();
+  await expect(page.locator("#btn-run")).toBeEnabled();
+  await expect(page.locator("#dem-summary")).toContainText("Max depth 2.00 m");
+  await inputSlider(page, "#dem-base-slider", 47);
+  await expect.poll(() => calls.filter(call => call.type === "dem").length).toBe(2);
+  await expect(page.locator("#dem-warnings")).toBeHidden();
+  await expect(page.locator("#dem-summary")).toContainText("Equivalent 7.75 × 1.94 m");
+  await inputSlider(page, "#dem-crest-slider", 12.5);
+  await expect.poll(() => calls.at(-1)).toMatchObject({ type: "dem", base: 47, crest: 12.5 });
+  await expect(page.locator("#dem-summary")).toContainText("Max depth 2.50 m");
+  await expect(page.locator("#inp-initial-depth")).toBeVisible();
+  await page.locator("#inp-initial-depth").fill("0.4");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#results-container")).toBeVisible();
+  expect(calls.find(call => call.type === "design").body).toMatchObject({
+    geometry_mode: "stage_storage", initial_depth_m: 0.4, hantush_area_m2: 15,
+  });
+  expect(errors).toEqual([]);
+});
+
+test("connected clogged design submits real inputs and displays results", async ({ page }) => {
+  const { calls, errors } = await setup(page);
+  await page.locator("#inp-surface-lvl").fill("10");
+  await page.locator("#inp-design-gwl").fill("10.5");
+  await page.locator("#inp-initial-depth").fill("0.7");
+  await expect(page.locator("#groundwater-connected-notice")).toContainText("0.50 m above the basin invert");
+  await page.locator("#inp-basin-side-infil").check();
+  await page.locator("#inp-basin-use-clogged").check();
+  await page.locator("#inp-clogging-mode").selectOption("separate");
+  await page.locator("#inp-batter-clogged-k").fill("0.03");
+  await page.locator("#inp-batter-clogged-thickness").fill("0.04");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#run-condition-badge")).toContainText("Separate Base & Batters");
+  expect(calls.find(call => call.type === "design").body).toMatchObject({
+    initial_depth_m: 0.7, design_gwl_m_ahd: 10.5, basin_use_clogged_layer: true,
+    clogging_mode: "separate", batter_clogged_k_m_per_day: 0.03, batter_clogged_thickness_m: 0.04,
+  });
+  await expect(page.locator("#table-results-summary")).toContainText("42.00");
+  await expect(page.locator("#table-results-summary")).toContainText("5.50");
+  expect(await page.evaluate(() => window.__charts.length)).toBeGreaterThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
+test("shows backend validation errors without crashing", async ({ page }) => {
+  const { errors } = await setup(page, {
+    error: { status: 422, body: { detail: [{ msg: "Value error, invalid basin geometry", loc: ["body"] }] } },
+  });
+  const dialog = page.waitForEvent("dialog");
+  const click = page.locator("#btn-run").click();
+  const alert = await dialog;
+  expect(alert.message()).toContain("invalid basin geometry");
+  await alert.accept();
+  await click;
+  await expect(page.locator("#btn-run")).toBeEnabled();
+  expect(errors).toEqual([]);
+});

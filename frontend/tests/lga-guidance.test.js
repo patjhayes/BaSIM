@@ -1,10 +1,10 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
+import { test } from "vitest";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
 
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(import.meta.dirname, "..");
 const source = fs.readFileSync(path.join(root, "public", "static", "app.js"), "utf8");
 const section = source.slice(source.indexOf("// --- LGA Boundaries ---"), source.indexOf("fetch('/static/LGA/"));
 const geojson = JSON.parse(fs.readFileSync(path.join(root, "public", "static", "LGA", "LGATE_233_WA_GDA2020.geojson"), "utf8"));

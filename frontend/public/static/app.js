@@ -393,7 +393,7 @@
         const summary = document.getElementById("dem-summary");
         summary.textContent =
           `Zmin ${payload.z_min.toFixed(2)} m AHD | Crest ${payload.z_crest.toFixed(2)} m AHD | ` +
-          `Zeff ${payload.z_eff.toFixed(2)} m AHD | Max volume ${payload.max_volume_m3.toFixed(2)} m³ | ` +
+          `Zeff ${payload.z_eff.toFixed(2)} m AHD | Max depth ${(payload.z_crest - payload.z_min).toFixed(2)} m | Max volume ${payload.max_volume_m3.toFixed(2)} m³ | ` +
           `Equivalent ${payload.length_eq_m.toFixed(2)} × ${payload.width_eq_m.toFixed(2)} m | r ${payload.aspect_ratio.toFixed(3)} | θ ${payload.orientation_deg.toFixed(1)}°`;
         status.textContent = payload.z_crest > payload.spill_elevation_m_ahd
           ? `Warning: crest exceeds the connected spill elevation (${payload.spill_elevation_m_ahd.toFixed(2)} m AHD); external terrain may be included.`
@@ -1065,7 +1065,10 @@ async function submitAnalysis(path, payload, onEvent) {
   }
   if (!submissionResponse.ok) {
     const error = await submissionResponse.json().catch(() => ({ detail: submissionResponse.statusText }));
-    throw new Error(error.detail || JSON.stringify(error));
+    const detail = Array.isArray(error.detail)
+      ? error.detail.map(item => item?.msg || JSON.stringify(item)).join("; ")
+      : error.detail;
+    throw new Error(detail || JSON.stringify(error));
   }
 
   const submission = await submissionResponse.json();
@@ -1155,6 +1158,14 @@ async function runSimulation() {
       alert(e.message);
       return;
     }
+  }
+  const crest = stageGeometry
+    ? stageGeometry.crest
+    : parseFloat(document.getElementById("inp-surface-lvl").value) +
+      parseFloat(document.getElementById("inp-basin-depth").value);
+  if (parseFloat(document.getElementById("inp-design-gwl").value) >= crest) {
+    alert("Design groundwater level must be below the basin crest.");
+    return;
   }
   const btn = document.getElementById("btn-run");
   btn.disabled = true;
@@ -1491,6 +1502,8 @@ function renderResults(data) {
         const vol = summary.max_storage_m3 || 0;
         const dep = summary.peak_depth_m || 0;
         const mound = summary.peak_mound_height_m || 0;
+        const drainTime = Number.isFinite(summary.drain_time_hours)
+          ? summary.drain_time_hours.toFixed(2) : "—";
         const spillVol = summary.total_overflow_m3 || 0;
         tr.innerHTML = `
           <td><strong>${eventLabel}</strong></td>
@@ -1498,6 +1511,7 @@ function renderResults(data) {
           <td>${vol.toFixed(2)}</td>
           <td>${dep.toFixed(3)}</td>
           <td>${mound.toFixed(3)}</td>
+          <td>${drainTime}</td>
           <td style="color:${summary.spilled ? '#dc2626;font-weight:600' : '#166534'}">${summary.spilled ? 'Yes' : 'No'}</td>
           <td>${spillVol.toFixed(2)}</td>
         `;
@@ -1507,7 +1521,7 @@ function renderResults(data) {
       if (run.depth_summary) renderRow("Critical Peak Depth", run.depth_summary);
       if (run.drawdown_summary) renderRow("Critical Drawdown Time", run.drawdown_summary);
     } else {
-      resultsTbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted)">No results data.</td></tr>`;
+      resultsTbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted)">No results data.</td></tr>`;
     }
   }
 

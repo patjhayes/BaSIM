@@ -26,6 +26,19 @@ The dev server runs at `http://127.0.0.1:5174` and proxies `/api` to
 
 Build all pages with `npm run build`.
 
+## Tests
+
+Run the headless DOM integration tests with `npm test`. They use the actual
+page and application scripts, with deterministic API, authentication, map,
+canvas and chart doubles; no backend or Supabase session is required.
+
+Run the browser smoke tests with `npm run test:e2e`. Install Playwright's
+Chromium once using `npx playwright install chromium`, or set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an existing Chromium-compatible
+browser. The E2E tests use a local Vite server, real browser canvas drawing,
+mocked APIs and test doubles for external authentication, map and chart
+libraries. No external service is contacted.
+
 Custom inflows are previewed through the authenticated multipart endpoint before
 analysis submission. The backend accepts CSV and TS1 files only; configured
 limits are 20 files, 5 MB per file, and 100,000 rows per file.
@@ -41,6 +54,8 @@ section is schematic, not a reconstruction of the basin's shape.
 DEM upload extracts a connected stage-storage table and a pseudo-base PCA equivalent
 rectangle using the backend's `rasterio==1.4.3` dependency. GeoTIFFs need an
 embedded projected metre CRS; ASCII grids require a projected metre EPSG code.
+Initial water depth and the groundwater-connected notice are available in all
+geometry modes. Groundwater must remain below the selected crest.
 The limits are 5 MB and 500 by 500 cells. The default crest is the first
 contact with the raster or nodata boundary; verify the boundary
 when specifying a higher crest. Click the heatmap to change the seed, which
