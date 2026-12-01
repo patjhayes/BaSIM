@@ -12,3 +12,4 @@ build/
 *.log
 frontend/test-results/
 frontend/playwright-report/
+studies/wa_lga_comparative/sources/*.pdf

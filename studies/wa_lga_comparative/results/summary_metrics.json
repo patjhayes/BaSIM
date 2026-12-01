@@ -1,0 +1,1753 @@
+{
+  "scope": "Exploratory synthetic-forcing method comparison; not design, calibration, or peer validation.",
+  "common_inputs": {
+    "specific_yield": {
+      "value": 0.2,
+      "provenance": "[ASSUMED: representative drainable porosity; Treeby aquifer storage coefficient is 0.2 (PDF p.114), not necessarily identical]"
+    },
+    "moisture_deficit": {
+      "value": 0.2,
+      "provenance": "[ASSUMED: illustrative effective Green-Ampt deficit; not supplied consistently]"
+    },
+    "suction_m": {
+      "value": 0.15,
+      "provenance": "[ASSUMED: illustrative Green-Ampt suction; Treeby PCSump field is blank]"
+    },
+    "horizontal_to_vertical_k": {
+      "value": 3.0,
+      "provenance": "[ASSUMED: illustrative anisotropy; sensitivity varies 1, 3, 5]"
+    },
+    "soil_moderation": {
+      "value": 1.0,
+      "provenance": "[ASSUMED: avoid applying an unreported moderation factor to already selected comparison rates]"
+    },
+    "clogged_k_m_day": {
+      "value": 0.1,
+      "provenance": "[ASSUMED: illustrative clogged skin, not measured at any cited site]"
+    },
+    "clogged_thickness_m": {
+      "value": 0.1,
+      "provenance": "[ASSUMED: illustrative clogged skin, not measured at any cited site]"
+    },
+    "drawdown_hours": {
+      "value": 4.0,
+      "provenance": "[ASSUMED: routing horizon extends to ten times this period; censored when not drained]"
+    },
+    "pattern": {
+      "value": "three synthetic uniform, front-loaded, and back-loaded patterns",
+      "provenance": "[ASSUMED: not official ARR temporal patterns; production hyetograph generator used]"
+    },
+    "pattern_weights": {
+      "value": {
+        "uniform": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "front": [
+          4,
+          3,
+          2,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "back": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "provenance": "[ASSUMED: ten equal-time bins, normalized]"
+    },
+    "rainfall_transfer": {
+      "value": "Treeby 1% AEP depths applied to all cases",
+      "provenance": "[ASSUMED: illustrative cross-site transfer, not local design rainfall]"
+    },
+    "runoff_c1_c2": {
+      "value": 1.0,
+      "provenance": "[ASSUMED: instantaneous runoff from effective impervious area; PB1 catchment itself is hypothetical]"
+    }
+  },
+  "rainfall_mm": {
+    "15": {
+      "value": 24.0,
+      "provenance": "[ASSUMED: illustrative extrapolation; Treeby table begins at 30 minutes]"
+    },
+    "30": {
+      "value": 34.3,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "60": {
+      "value": 44.5,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "120": {
+      "value": 58.3,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "180": {
+      "value": 68.8,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "360": {
+      "value": 91.6,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "720": {
+      "value": 118,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "1440": {
+      "value": 144,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "2880": {
+      "value": 163,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    },
+    "4320": {
+      "value": 173,
+      "provenance": "[SOURCE: Treeby PDF p.113, 1% AEP rainfall table]"
+    }
+  },
+  "treeby_stage_storage": {
+    "value": [
+      [
+        28.53,
+        144,
+        0
+      ],
+      [
+        28.98,
+        317,
+        104
+      ],
+      [
+        28.9801,
+        861,
+        105
+      ],
+      [
+        29.53,
+        1307,
+        701
+      ]
+    ],
+    "provenance": "[SOURCE: Treeby PDF p.114, c2 stage-area-volume table]"
+  },
+  "cases": {
+    "case1": {
+      "title": "Carabooda Basin A \u2014 indicative deep sand",
+      "parameters": {
+        "title": "Carabooda Basin A \u2014 indicative deep sand",
+        "base_area_m2": {
+          "value": 5910,
+          "provenance": "[SOURCE: Carabooda PDF p.39, Table 6 (0.591 ha)]"
+        },
+        "catchment_ha": {
+          "value": 17.68,
+          "provenance": "[SOURCE: Carabooda PDF p.39, Table 6, effective impervious area]"
+        },
+        "depth_m": {
+          "value": 1.0,
+          "provenance": "[SOURCE: Carabooda PDF p.39, text following Table 6]"
+        },
+        "slope": {
+          "value": 6.0,
+          "provenance": "[SOURCE: Carabooda PDF p.39, basin-design assumptions]"
+        },
+        "flat_k_m_day": {
+          "value": 8.0,
+          "provenance": "[SOURCE: Carabooda PDF p.39; Nedlands PDF p.38]"
+        },
+        "soil_k_m_day": {
+          "value": 15.0,
+          "provenance": "[ASSUMED: upper end of regional Spearwood range (Carabooda PDF p.23), not a Basin A measurement]"
+        },
+        "invert_m_ahd": {
+          "value": 10.0,
+          "provenance": "[ASSUMED: arbitrary common vertical datum; actual Basin A invert not tabulated]"
+        },
+        "gwl_m_ahd": {
+          "value": 3.0,
+          "provenance": "[ASSUMED: illustrative 7 m clearance below invert, not a paired Basin A groundwater observation]"
+        },
+        "aquifer_base_m_ahd": {
+          "value": -20.0,
+          "provenance": "[ASSUMED: illustrative aquifer base, not specified for Basin A]"
+        },
+        "aspect_ratio": {
+          "value": 1.5,
+          "provenance": "[ASSUMED: area-preserving rectangular footprint; Basin A dimensions not provided]"
+        }
+      },
+      "sweeps": {
+        "flat": [
+          {
+            "peak_depth_m": 0.579546128898528,
+            "peak_storage_m3": 3750.7000000000007,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 2.1666666666666665,
+            "mass_residual_m3": -1.8189894035458565e-12,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.7630608949671114,
+            "peak_storage_m3": 5079.24,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 3.0833333333333335,
+            "mass_residual_m3": -2.7284841053187847e-12,
+            "duration_minutes": 30,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 0.871519703712238,
+            "peak_storage_m3": 5897.6,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 4.0,
+            "mass_residual_m3": 9.094947017729282e-13,
+            "duration_minutes": 60,
+            "pattern": "uniform"
+          },
+          {
+            "peak_depth_m": 0.9323357786602173,
+            "peak_storage_m3": 6367.4400000000005,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 5.333333333333333,
+            "mass_residual_m3": -3.637978807091713e-12,
+            "duration_minutes": 120,
+            "pattern": "uniform"
+          },
+          {
+            "peak_depth_m": 0.9177250892857955,
+            "peak_storage_m3": 6253.84,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 6.333333333333333,
+            "mass_residual_m3": -3.637978807091713e-12,
+            "duration_minutes": 180,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 0.8264076690215916,
+            "peak_storage_m3": 5554.185555555556,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 8.333333333333334,
+            "mass_residual_m3": -9.094947017729282e-12,
+            "duration_minutes": 360,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 0.7010909944624473,
+            "peak_storage_m3": 4622.783333333335,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 14.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.27177537563102305,
+            "peak_storage_m3": 1676.7000000000012,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 25.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.0,
+            "peak_storage_m3": 0.0,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 48.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 2880,
+            "pattern": "uniform"
+          },
+          {
+            "peak_depth_m": 0.0,
+            "peak_storage_m3": 0.0,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 72.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 4320,
+            "pattern": "uniform"
+          }
+        ],
+        "clean": [
+          {
+            "peak_depth_m": 0.4385,
+            "peak_storage_m3": 2776.771408,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 0.85,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.5426,
+            "peak_storage_m3": 3491.318752,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 1.25,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.5451,
+            "peak_storage_m3": 3509.353235,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 1.8333333333333333,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.5153,
+            "peak_storage_m3": 3302.32159,
+            "peak_mound_m": 1.3711,
+            "empty_time_hours_since_start": 2.8333333333333335,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.4905,
+            "peak_storage_m3": 3130.90924,
+            "peak_mound_m": 2.7959,
+            "empty_time_hours_since_start": 4.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.5511,
+            "peak_storage_m3": 3551.037779,
+            "peak_mound_m": 4.4487,
+            "empty_time_hours_since_start": 8.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.666,
+            "peak_storage_m3": 4368.103419,
+            "peak_mound_m": 5.1155,
+            "empty_time_hours_since_start": 15.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.583,
+            "peak_storage_m3": 3775.272008,
+            "peak_mound_m": 5.3563,
+            "empty_time_hours_since_start": 27.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.2656,
+            "peak_storage_m3": 1637.107616,
+            "peak_mound_m": 5.4001,
+            "empty_time_hours_since_start": 50.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.0179,
+            "peak_storage_m3": 106.055382,
+            "peak_mound_m": 5.2178,
+            "empty_time_hours_since_start": 73.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "uniform": [
+          {
+            "peak_depth_m": 0.6458,
+            "peak_storage_m3": 4222.35324,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -4.547473508864641e-13,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.8869,
+            "peak_storage_m3": 6015.978783,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.1057,
+            "peak_storage_m3": 7750.272023,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 9.094947017729282e-13,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.3699,
+            "peak_storage_m3": 9986.072738,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.5494,
+            "peak_storage_m3": 11595.580146,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.8776,
+            "peak_storage_m3": 14733.644964,
+            "peak_mound_m": 0.59,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -1.8189894035458565e-12,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.1451,
+            "peak_storage_m3": 17484.083693,
+            "peak_mound_m": 1.0405,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.2112,
+            "peak_storage_m3": 18190.642958,
+            "peak_mound_m": 1.5396,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.9951,
+            "peak_storage_m3": 15920.247793,
+            "peak_mound_m": 2.1223,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 3.637978807091713e-12,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.7746,
+            "peak_storage_m3": 13721.518225,
+            "peak_mound_m": 2.317,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "base_only": [
+          {
+            "peak_depth_m": 0.5854,
+            "peak_storage_m3": 3792.055677,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 13.8,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.7085,
+            "peak_storage_m3": 4677.014582,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 15.25,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.8754,
+            "peak_storage_m3": 5927.192813,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 16.666666666666668,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.117,
+            "peak_storage_m3": 7843.046022,
+            "peak_mound_m": 0.2104,
+            "empty_time_hours_since_start": 19.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.2249,
+            "peak_storage_m3": 8740.444697,
+            "peak_mound_m": 0.6714,
+            "empty_time_hours_since_start": 21.166666666666668,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.346,
+            "peak_storage_m3": 9778.053171,
+            "peak_mound_m": 1.6729,
+            "empty_time_hours_since_start": 26.333333333333332,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.3479,
+            "peak_storage_m3": 9794.206807,
+            "peak_mound_m": 2.9788,
+            "empty_time_hours_since_start": 34.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.2785,
+            "peak_storage_m3": 9195.001447,
+            "peak_mound_m": 3.7856,
+            "empty_time_hours_since_start": 48.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.0448,
+            "peak_storage_m3": 7256.91161,
+            "peak_mound_m": 4.0131,
+            "empty_time_hours_since_start": 71.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.8471,
+            "peak_storage_m3": 5711.056775,
+            "peak_mound_m": 3.8076,
+            "empty_time_hours_since_start": 93.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ]
+      },
+      "extremes": {
+        "flat": {
+          "peak_depth_m": 0.9323357786602173,
+          "peak_storage_m3": 6367.4400000000005,
+          "peak_mound_m": 0.0,
+          "empty_time_hours_since_start": 5.333333333333333,
+          "mass_residual_m3": -3.637978807091713e-12,
+          "duration_minutes": 120,
+          "pattern": "uniform"
+        },
+        "clean": {
+          "peak_depth_m": 0.666,
+          "peak_storage_m3": 4368.103419,
+          "peak_mound_m": 5.1155,
+          "empty_time_hours_since_start": 15.5,
+          "mass_residual_m3": 0.0,
+          "duration_minutes": 720,
+          "pattern": "back"
+        },
+        "uniform": {
+          "peak_depth_m": 2.2112,
+          "peak_storage_m3": 18190.642958,
+          "peak_mound_m": 1.5396,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 0.0,
+          "duration_minutes": 1440,
+          "pattern": "back"
+        },
+        "base_only": {
+          "peak_depth_m": 1.3479,
+          "peak_storage_m3": 9794.206807,
+          "peak_mound_m": 2.9788,
+          "empty_time_hours_since_start": 34.5,
+          "mass_residual_m3": 0.0,
+          "duration_minutes": 720,
+          "pattern": "back"
+        }
+      },
+      "peak_storage_difference_percent_of_clean": 45.77127391955645,
+      "sensitivity_on_clean_critical_event": [
+        {
+          "kh_kv": 1,
+          "specific_yield": 0.15,
+          "peak_depth_m": 0.884,
+          "peak_storage_m3": 5993.199628,
+          "peak_mound_m": 6.5787,
+          "empty_time_hours_since_start": 22.5,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 1,
+          "specific_yield": 0.25,
+          "peak_depth_m": 0.6653,
+          "peak_storage_m3": 4363.152156,
+          "peak_mound_m": 6.0998,
+          "empty_time_hours_since_start": 17.5,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 3,
+          "specific_yield": 0.15,
+          "peak_depth_m": 0.7496,
+          "peak_storage_m3": 4979.731121,
+          "peak_mound_m": 5.4038,
+          "empty_time_hours_since_start": 16.0,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 3,
+          "specific_yield": 0.25,
+          "peak_depth_m": 0.5976,
+          "peak_storage_m3": 3877.999687,
+          "peak_mound_m": 4.8493,
+          "empty_time_hours_since_start": 14.5,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 5,
+          "specific_yield": 0.15,
+          "peak_depth_m": 0.6669,
+          "peak_storage_m3": 4374.544884,
+          "peak_mound_m": 4.7387,
+          "empty_time_hours_since_start": 15.0,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 5,
+          "specific_yield": 0.25,
+          "peak_depth_m": 0.5419,
+          "peak_storage_m3": 3486.542354,
+          "peak_mound_m": 4.1855,
+          "empty_time_hours_since_start": 14.0,
+          "mass_residual_m3": 0.0
+        }
+      ],
+      "clean_critical_duration_minutes": 720,
+      "clean_critical_pattern": "back",
+      "clean_critical_mound_at_invert_hours": null
+    },
+    "case2": {
+      "title": "Rockingham PB1 \u2014 hypothetical shallow groundwater",
+      "parameters": {
+        "title": "Rockingham PB1 \u2014 hypothetical shallow groundwater",
+        "base_area_m2": {
+          "value": 790,
+          "provenance": "[SOURCE: Rockingham PDF p.30, Table 7-6, assumed infiltration area]"
+        },
+        "catchment_ha": {
+          "value": 4.0,
+          "provenance": "[ASSUMED: illustrative effective impervious area; PB1-specific catchment not identified]"
+        },
+        "depth_m": {
+          "value": 1.0,
+          "provenance": "[ASSUMED: illustrative basin depth; PB1-specific geometry not provided]"
+        },
+        "slope": {
+          "value": 4.0,
+          "provenance": "[ASSUMED: illustrative batter slope; PB1-specific geometry not provided]"
+        },
+        "flat_k_m_day": {
+          "value": 2.0,
+          "provenance": "[SOURCE: Rockingham PDF p.30, basin assumptions]"
+        },
+        "soil_k_m_day": {
+          "value": 2.0,
+          "provenance": "[ASSUMED: equal to the published model rate; not a measured PB1 soil conductivity]"
+        },
+        "invert_m_ahd": {
+          "value": 10.0,
+          "provenance": "[ASSUMED: arbitrary vertical datum; PB1 invert not supplied]"
+        },
+        "gwl_m_ahd": {
+          "value": 9.7,
+          "provenance": "[ASSUMED: hypothetical 0.3 m clearance; not a verified PB1 groundwater level]"
+        },
+        "aquifer_base_m_ahd": {
+          "value": 0.0,
+          "provenance": "[ASSUMED: illustrative aquifer base; not specified for PB1]"
+        },
+        "aspect_ratio": {
+          "value": 1.5,
+          "provenance": "[ASSUMED: area-preserving rectangular footprint; PB1 dimensions not provided]"
+        }
+      },
+      "sweeps": {
+        "flat": [
+          {
+            "peak_depth_m": 0.9246439347530213,
+            "peak_storage_m3": 943.5416666666672,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 14.583333333333334,
+            "mass_residual_m3": 2.2737367544323206e-13,
+            "duration_minutes": 15,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 1.216516326724559,
+            "peak_storage_m3": 1339.0833333333333,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 20.916666666666668,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 1.4632479406836865,
+            "peak_storage_m3": 1714.1666666666667,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 27.166666666666668,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 60,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 1.7503801144930549,
+            "peak_storage_m3": 2200.3333333333335,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 35.5,
+            "mass_residual_m3": 4.547473508864641e-13,
+            "duration_minutes": 120,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 1.9412594402047034,
+            "peak_storage_m3": 2554.5,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 41.833333333333336,
+            "mass_residual_m3": 4.547473508864641e-13,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.2901048474104755,
+            "peak_storage_m3": 3269.000000000001,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -2.2737367544323206e-12,
+            "duration_minutes": 360,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 2.5790999003966135,
+            "peak_storage_m3": 3929.9999999999995,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -2.0463630789890885e-12,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.681553605261797,
+            "peak_storage_m3": 4180.000000000005,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -5.4569682106375694e-12,
+            "duration_minutes": 1440,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 2.3316114705212385,
+            "peak_storage_m3": 3360.0000000000027,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 3.069544618483633e-12,
+            "duration_minutes": 2880,
+            "pattern": "front"
+          },
+          {
+            "peak_depth_m": 1.8959836636558975,
+            "peak_storage_m3": 2468.1944444444443,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 110.0,
+            "mass_residual_m3": 1.1823431123048067e-11,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "clean": [
+          {
+            "peak_depth_m": 0.8754,
+            "peak_storage_m3": 881.754926,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.1732,
+            "peak_storage_m3": 1277.178671,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -5.684341886080802e-14,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.4446,
+            "peak_storage_m3": 1684.404877,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 5.684341886080802e-14,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.7668,
+            "peak_storage_m3": 2229.759749,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -1.1368683772161603e-13,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.9859,
+            "peak_storage_m3": 2640.974411,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 5.684341886080802e-14,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.4074,
+            "peak_storage_m3": 3529.602933,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 1.1368683772161603e-13,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.8272,
+            "peak_storage_m3": 4549.937314,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -3.979039320256561e-13,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.1845,
+            "peak_storage_m3": 5531.86308,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 3.979039320256561e-13,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.4086,
+            "peak_storage_m3": 6203.895553,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 3.979039320256561e-13,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.5113,
+            "peak_storage_m3": 6527.050116,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -2.2737367544323206e-13,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "uniform": [
+          {
+            "peak_depth_m": 0.9343,
+            "peak_storage_m3": 955.762177,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 5.684341886080802e-14,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.2323,
+            "peak_storage_m3": 1361.995066,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 1.1368683772161603e-13,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.4887,
+            "peak_storage_m3": 1755.141647,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 5.684341886080802e-14,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.7847,
+            "peak_storage_m3": 2262.083096,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -5.684341886080802e-14,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.9787,
+            "peak_storage_m3": 2627.025353,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 2.2737367544323206e-13,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.3987,
+            "peak_storage_m3": 3509.815307,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 1.1368683772161603e-13,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.8242,
+            "peak_storage_m3": 4542.218366,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 4.547473508864641e-13,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.1837,
+            "peak_storage_m3": 5529.650566,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -1.1368683772161603e-13,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.4096,
+            "peak_storage_m3": 6207.095501,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -3.979039320256561e-13,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.5129,
+            "peak_storage_m3": 6532.132487,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 4.547473508864641e-13,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "base_only": [
+          {
+            "peak_depth_m": 0.9071,
+            "peak_storage_m3": 921.425544,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.1664,
+            "peak_storage_m3": 1267.535049,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 1.1368683772161603e-13,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.4371,
+            "peak_storage_m3": 1672.639024,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 5.684341886080802e-14,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.7629,
+            "peak_storage_m3": 2222.819353,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -5.684341886080802e-14,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.983,
+            "peak_storage_m3": 2635.392767,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 2.2737367544323206e-13,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.4063,
+            "peak_storage_m3": 3526.93045,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 2.826,
+            "peak_storage_m3": 4546.742904,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.1846,
+            "peak_storage_m3": 5532.227517,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -2.8421709430404007e-13,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.4089,
+            "peak_storage_m3": 6204.970372,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -3.410605131648481e-13,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 3.5122,
+            "peak_storage_m3": 6529.850333,
+            "peak_mound_m": 0.3,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -2.2737367544323206e-13,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ]
+      },
+      "extremes": {
+        "flat": {
+          "peak_depth_m": 2.681553605261797,
+          "peak_storage_m3": 4180.000000000005,
+          "peak_mound_m": 0.0,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": -5.4569682106375694e-12,
+          "duration_minutes": 1440,
+          "pattern": "front"
+        },
+        "clean": {
+          "peak_depth_m": 3.5113,
+          "peak_storage_m3": 6527.050116,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": -2.2737367544323206e-13,
+          "duration_minutes": 4320,
+          "pattern": "back"
+        },
+        "uniform": {
+          "peak_depth_m": 3.5129,
+          "peak_storage_m3": 6532.132487,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 4.547473508864641e-13,
+          "duration_minutes": 4320,
+          "pattern": "back"
+        },
+        "base_only": {
+          "peak_depth_m": 3.5122,
+          "peak_storage_m3": 6529.850333,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": -2.2737367544323206e-13,
+          "duration_minutes": 4320,
+          "pattern": "back"
+        }
+      },
+      "peak_storage_difference_percent_of_clean": -35.95881867440522,
+      "sensitivity_on_clean_critical_event": [
+        {
+          "kh_kv": 1,
+          "specific_yield": 0.15,
+          "peak_depth_m": 3.5675,
+          "peak_storage_m3": 6707.537238,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": -1.7053025658242404e-13
+        },
+        {
+          "kh_kv": 1,
+          "specific_yield": 0.25,
+          "peak_depth_m": 3.5534,
+          "peak_storage_m3": 6661.923032,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 2.8421709430404007e-13
+        },
+        {
+          "kh_kv": 3,
+          "specific_yield": 0.15,
+          "peak_depth_m": 3.5227,
+          "peak_storage_m3": 6563.42009,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 3.979039320256561e-13
+        },
+        {
+          "kh_kv": 3,
+          "specific_yield": 0.25,
+          "peak_depth_m": 3.5011,
+          "peak_storage_m3": 6494.549845,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 2.2737367544323206e-13
+        },
+        {
+          "kh_kv": 5,
+          "specific_yield": 0.15,
+          "peak_depth_m": 3.4864,
+          "peak_storage_m3": 6447.868585,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": -3.410605131648481e-13
+        },
+        {
+          "kh_kv": 5,
+          "specific_yield": 0.25,
+          "peak_depth_m": 3.4592,
+          "peak_storage_m3": 6362.042682,
+          "peak_mound_m": 0.3,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": -2.2737367544323206e-13
+        }
+      ],
+      "clean_critical_duration_minutes": 4320,
+      "clean_critical_pattern": "back",
+      "clean_critical_mound_at_invert_hours": 2.0
+    },
+    "case3": {
+      "title": "Treeby FMA c2 \u2014 source-informed model",
+      "parameters": {
+        "title": "Treeby FMA c2 \u2014 source-informed model",
+        "base_area_m2": {
+          "value": 144,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 PCSump stage table]"
+        },
+        "catchment_ha": {
+          "value": 2.539,
+          "provenance": "[SOURCE: Treeby PDF pp.113\u2013114: 1.488 lots + 0.1 drainage + 0.24 POS + 0.711 road]"
+        },
+        "depth_m": {
+          "value": 1.0,
+          "provenance": "[SOURCE: Treeby PDF p.114: maximum level 29.53 minus invert 28.53 m AHD]"
+        },
+        "slope": {
+          "value": 6.0,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 PCSump geometry]"
+        },
+        "flat_k_m_day": {
+          "value": 5.0,
+          "provenance": "[SOURCE: Treeby PDF p.114, assumed saturated conductivity]"
+        },
+        "soil_k_m_day": {
+          "value": 5.0,
+          "provenance": "[SOURCE: Treeby PDF p.114, assumed saturated conductivity]"
+        },
+        "invert_m_ahd": {
+          "value": 28.53,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 stage table]"
+        },
+        "gwl_m_ahd": {
+          "value": 27.0,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 design groundwater level]"
+        },
+        "aquifer_base_m_ahd": {
+          "value": -20.0,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 PCSump input]"
+        },
+        "aspect_ratio": {
+          "value": 2.9285714285714284,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 base length 20.5 m and width 7 m]"
+        },
+        "lot_area_ha": {
+          "value": 1.488,
+          "provenance": "[SOURCE: Treeby PDF p.113, c2 catchment table]"
+        },
+        "drainage_area_ha": {
+          "value": 0.1,
+          "provenance": "[SOURCE: Treeby PDF p.113, c2 catchment table]"
+        },
+        "pos_area_ha": {
+          "value": 0.24,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 catchment table]"
+        },
+        "road_area_ha": {
+          "value": 0.711,
+          "provenance": "[SOURCE: Treeby PDF p.114, c2 catchment table]"
+        },
+        "lot_initial_loss_mm": {
+          "value": 15,
+          "provenance": "[SOURCE: Treeby PDF p.113, c2 catchment table]"
+        },
+        "lot_continuing_loss_mm_h": {
+          "value": 5,
+          "provenance": "[SOURCE: Treeby PDF p.113, c2 catchment table]"
+        },
+        "drainage_runoff_fraction": {
+          "value": 0.9,
+          "provenance": "[SOURCE: Treeby PDF p.113, 10% proportional loss]"
+        },
+        "pos_runoff_fraction": {
+          "value": 0.1,
+          "provenance": "[SOURCE: Treeby PDF p.114, 90% proportional loss]"
+        },
+        "road_runoff_fraction": {
+          "value": 0.9,
+          "provenance": "[SOURCE: Treeby PDF p.114, 10% proportional loss]"
+        },
+        "hantush_area_m2": {
+          "value": 144,
+          "provenance": "[ASSUMED: use the published floor area as the fixed representative footprint]"
+        }
+      },
+      "sweeps": {
+        "flat": [
+          {
+            "peak_depth_m": 0.6333717053691268,
+            "peak_storage_m3": 303.63599999999997,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 10.383333333333333,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.8314978151510064,
+            "peak_storage_m3": 518.3716999999999,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 17.833333333333332,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.0047785003825556,
+            "peak_storage_m3": 707.2455,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 24.666666666666668,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.178512012241775,
+            "peak_storage_m3": 934.3151999999999,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 33.166666666666664,
+            "mass_residual_m3": -1.1368683772161603e-13,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.2903039020657996,
+            "peak_storage_m3": 1080.4272,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 39.166666666666664,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.4702221882172914,
+            "peak_storage_m3": 1315.5803999999998,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.4965700076511095,
+            "peak_storage_m3": 1350.017,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -2.2737367544323206e-13,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.273267310635042,
+            "peak_storage_m3": 1058.160375,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 59.5,
+            "mass_residual_m3": 4.547473508864641e-13,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.9075747905463505,
+            "peak_storage_m3": 600.82646875,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 69.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.5764159877883802,
+            "peak_storage_m3": 241.90548958333343,
+            "peak_mound_m": 0.0,
+            "empty_time_hours_since_start": 81.0,
+            "mass_residual_m3": 2.2737367544323206e-13,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "clean": [
+          {
+            "peak_depth_m": 0.6099,
+            "peak_storage_m3": 278.223748,
+            "peak_mound_m": 1.0182,
+            "empty_time_hours_since_start": 4.4,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.7839,
+            "peak_storage_m3": 466.78928,
+            "peak_mound_m": 1.2821,
+            "empty_time_hours_since_start": 6.916666666666667,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.932,
+            "peak_storage_m3": 627.352168,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 9.666666666666666,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.0734,
+            "peak_storage_m3": 796.878363,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 13.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.1478,
+            "peak_storage_m3": 894.165075,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 15.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.2347,
+            "peak_storage_m3": 1007.731105,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 20.333333333333332,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.3222,
+            "peak_storage_m3": 1122.075975,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 35.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.1642,
+            "peak_storage_m3": 915.627024,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 43.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.9119,
+            "peak_storage_m3": 605.541487,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 69.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.612,
+            "peak_storage_m3": 280.498562,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 82.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "uniform": [
+          {
+            "peak_depth_m": 0.639,
+            "peak_storage_m3": 309.683574,
+            "peak_mound_m": 0.2727,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.8409,
+            "peak_storage_m3": 528.531202,
+            "peak_mound_m": 0.4393,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.0184,
+            "peak_storage_m3": 725.106292,
+            "peak_mound_m": 0.6762,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.1924,
+            "peak_storage_m3": 952.479118,
+            "peak_mound_m": 0.8941,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.3015,
+            "peak_storage_m3": 1095.112761,
+            "peak_mound_m": 0.9935,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.4695,
+            "peak_storage_m3": 1314.673913,
+            "peak_mound_m": 1.1621,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.507,
+            "peak_storage_m3": 1363.615852,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.342,
+            "peak_storage_m3": 1147.954216,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.0289,
+            "peak_storage_m3": 738.717348,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": -2.2737367544323206e-13,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.7356,
+            "peak_storage_m3": 414.475713,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": null,
+            "mass_residual_m3": 2.2737367544323206e-13,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ],
+        "base_only": [
+          {
+            "peak_depth_m": 0.6132,
+            "peak_storage_m3": 281.819713,
+            "peak_mound_m": 0.956,
+            "empty_time_hours_since_start": 13.4,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 15,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.7772,
+            "peak_storage_m3": 459.57092,
+            "peak_mound_m": 1.2275,
+            "empty_time_hours_since_start": 16.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 30,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.9222,
+            "peak_storage_m3": 616.704376,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 18.833333333333332,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 60,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.0805,
+            "peak_storage_m3": 806.168366,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 22.333333333333332,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 120,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.1613,
+            "peak_storage_m3": 911.790124,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 25.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 180,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.2501,
+            "peak_storage_m3": 1027.85436,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 30.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 360,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.3382,
+            "peak_storage_m3": 1142.979848,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 44.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 720,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 1.196,
+            "peak_storage_m3": 957.119061,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 53.5,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 1440,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.9441,
+            "peak_storage_m3": 640.433051,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 77.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 2880,
+            "pattern": "back"
+          },
+          {
+            "peak_depth_m": 0.6236,
+            "peak_storage_m3": 293.074607,
+            "peak_mound_m": 1.53,
+            "empty_time_hours_since_start": 91.0,
+            "mass_residual_m3": 0.0,
+            "duration_minutes": 4320,
+            "pattern": "back"
+          }
+        ]
+      },
+      "extremes": {
+        "flat": {
+          "peak_depth_m": 1.4965700076511095,
+          "peak_storage_m3": 1350.017,
+          "peak_mound_m": 0.0,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": -2.2737367544323206e-13,
+          "duration_minutes": 720,
+          "pattern": "back"
+        },
+        "clean": {
+          "peak_depth_m": 1.3222,
+          "peak_storage_m3": 1122.075975,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": 35.5,
+          "mass_residual_m3": 0.0,
+          "duration_minutes": 720,
+          "pattern": "back"
+        },
+        "uniform": {
+          "peak_depth_m": 1.507,
+          "peak_storage_m3": 1363.615852,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 0.0,
+          "duration_minutes": 720,
+          "pattern": "back"
+        },
+        "base_only": {
+          "peak_depth_m": 1.3382,
+          "peak_storage_m3": 1142.979848,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": 44.5,
+          "mass_residual_m3": 0.0,
+          "duration_minutes": 720,
+          "pattern": "back"
+        }
+      },
+      "peak_storage_difference_percent_of_clean": 20.31422382071767,
+      "sensitivity_on_clean_critical_event": [
+        {
+          "kh_kv": 1,
+          "specific_yield": 0.15,
+          "peak_depth_m": 1.474,
+          "peak_storage_m3": 1320.494163,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 1,
+          "specific_yield": 0.25,
+          "peak_depth_m": 1.4069,
+          "peak_storage_m3": 1232.82011,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": null,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 3,
+          "specific_yield": 0.15,
+          "peak_depth_m": 1.3786,
+          "peak_storage_m3": 1195.82351,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": 41.5,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 3,
+          "specific_yield": 0.25,
+          "peak_depth_m": 1.2893,
+          "peak_storage_m3": 1079.162684,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": 32.0,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 5,
+          "specific_yield": 0.15,
+          "peak_depth_m": 1.3496,
+          "peak_storage_m3": 1157.958316,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": 37.0,
+          "mass_residual_m3": 0.0
+        },
+        {
+          "kh_kv": 5,
+          "specific_yield": 0.25,
+          "peak_depth_m": 1.2619,
+          "peak_storage_m3": 1043.271448,
+          "peak_mound_m": 1.53,
+          "empty_time_hours_since_start": 28.5,
+          "mass_residual_m3": 0.0
+        }
+      ],
+      "clean_critical_duration_minutes": 720,
+      "clean_critical_pattern": "back",
+      "clean_critical_mound_at_invert_hours": 6.0
+    }
+  },
+  "published_cross_check": {
+    "osborne_park_12d_m3": {
+      "value": 263,
+      "provenance": "[SOURCE: Osborne Park PDF p.4, Table 4-5]"
+    },
+    "melville_calculator_m3": {
+      "value": 277,
+      "provenance": "[SOURCE: Osborne Park PDF p.4, Table 4-5]"
+    },
+    "independently_reproduced": false,
+    "reason": "The calculator workbook, full equations and rainfall input are not supplied."
+  }
+}

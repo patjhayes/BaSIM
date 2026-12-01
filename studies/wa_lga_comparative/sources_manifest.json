@@ -1,0 +1,72 @@
+[
+  {
+    "url": "https://www.nedlands.wa.gov.au/council-meetings/ordinary-council-meeting/ordinary-council-meeting-28-february-2023/514/documents/2023-council-meeting-agenda-28-february.pdf",
+    "download_url": "https://www.nedlands.wa.gov.au/council-meetings/ordinary-council-meeting/ordinary-council-meeting-28-february-2023/514/documents/2023-council-meeting-agenda-28-february.pdf",
+    "filename": "nedlands_ocm_2023_02_28.pdf",
+    "http_status": 200,
+    "size_bytes": 43590845,
+    "downloaded_at_utc": "2026-12-01T01:51:46.808610+00:00",
+    "sha256": "5edc8e5608bfc1bd191858d974b277866a6479e7094afa92e23970a0aa7adb18",
+    "error": null
+  },
+  {
+    "url": "https://www.wa.gov.au/system/files/2026-09/carabooda-dsp-appendix-6-district-water-management-strategy-pentium-rev-0-3-aug-2026.pdf",
+    "download_url": "https://www.wa.gov.au/system/files/2026-09/carabooda-dsp-appendix-6-district-water-management-strategy-pentium-rev-0-3-aug-2026.pdf",
+    "filename": "carabooda_dsp_dwms_2026_08.pdf",
+    "http_status": 200,
+    "size_bytes": 47428153,
+    "downloaded_at_utc": "2026-12-01T01:51:50.146892+00:00",
+    "sha256": "a3dcdd69539afd04572b3bd2baa98199612af7841786e9ea2ed0ce4cc117f7b8",
+    "error": null
+  },
+  {
+    "url": "https://rockingham.wa.gov.au/getContentAsset/941ea8a6-2db2-4eee-985e-f44ba0347bd6/3ca954ad-3848-47c6-8f97-68cebe0b47a2/Appendix-1-Water-Management-Strategy.pdf?language=en",
+    "download_url": "https://rockingham.wa.gov.au/getContentAsset/941ea8a6-2db2-4eee-985e-f44ba0347bd6/3ca954ad-3848-47c6-8f97-68cebe0b47a2/Appendix-1-Water-Management-Strategy.pdf?language=en",
+    "filename": "rockingham_city_centre_lwms_addendum_2021_12.pdf",
+    "http_status": 200,
+    "size_bytes": 24704999,
+    "downloaded_at_utc": "2026-12-01T01:51:52.206840+00:00",
+    "sha256": "c4684343ce7e332829a04d609d43c73c5dd89f8a4f3cedcc35497a90b90e3880",
+    "error": null
+  },
+  {
+    "url": "https://www.stirling.wa.gov.au/awcontent/Web/Documents/City%20and%20Council/Shaping%20our%20City/Strategies%20and%20plans/Appendix-D-Water-Management-Report.pdf",
+    "download_url": "https://www.stirling.wa.gov.au/awcontent/Web/Documents/City%20and%20Council/Shaping%20our%20City/Strategies%20and%20plans/Appendix-D-Water-Management-Report.pdf",
+    "filename": "dianella_centre_psp_lwmr_2026_08.pdf",
+    "http_status": 200,
+    "size_bytes": 10597499,
+    "downloaded_at_utc": "2026-12-01T01:51:54.231169+00:00",
+    "sha256": "8cf3be8c0b1ea4be46b800defd555868c3578ad5cf3e5d6c0dc9df494d57ea75",
+    "error": null
+  },
+  {
+    "url": "https://hdp-au-prod-app-ckbr-comment-files.s3.ap-southeast-2.amazonaws.com/5017/2379/3177/2d93c7a2e219e7066914bf875a42c8a7_Appendix_4_-_Local_Water_Management_Strategy.pdf",
+    "download_url": "https://hdp-au-prod-app-ckbr-comment-files.s3.ap-southeast-2.amazonaws.com/5017/2379/3177/2d93c7a2e219e7066914bf875a42c8a7_Appendix_4_-_Local_Water_Management_Strategy.pdf",
+    "filename": "lot5131_jandakot_rd_treeby_lwms_2021_11.pdf",
+    "http_status": 200,
+    "size_bytes": 14405273,
+    "downloaded_at_utc": "2026-12-01T01:51:56.085420+00:00",
+    "sha256": "ca01f49d6358d7b9b7ce8f86ea73336fa9fe7c29bb2f44411fd633b4096ef758",
+    "error": null
+  },
+  {
+    "url": "https://www.melvillecity.com.au/getContentAsset/64d360f7-116c-4f50-a80b-c1b1e5b44d4c/3ca954ad-3848-47c6-8f97-68cebe0b47a2/Stormwater-Drainage-Information-Sheet.pdf?language=en",
+    "download_url": "https://www.melvillecity.com.au/getContentAsset/64d360f7-116c-4f50-a80b-c1b1e5b44d4c/3ca954ad-3848-47c6-8f97-68cebe0b47a2/Stormwater-Drainage-Information-Sheet.pdf?language=en",
+    "filename": "melville_stormwater_info_sheet_2022_12.pdf",
+    "http_status": 200,
+    "size_bytes": 391166,
+    "downloaded_at_utc": "2026-12-01T01:51:56.699218+00:00",
+    "sha256": "6d8033f3b7d84e338c6dbedc0f1890cebc5aff90e57270e28df30aad8231c575",
+    "error": null
+  },
+  {
+    "url": "https://haveyoursay.dplh.wa.gov.au/104476/widgets/478060/documents/319947",
+    "download_url": "https://haveyoursay.dplh.wa.gov.au/104476/widgets/478060/documents/319947/download",
+    "filename": "wbh_osborne_park_sms_2025_10.pdf",
+    "http_status": 200,
+    "size_bytes": 1004938,
+    "downloaded_at_utc": "2026-12-01T01:51:57.927118+00:00",
+    "sha256": "ae5d1992b3373c13729055d9ec17aa46d5c2378e56f2a781e5fd856d8271e552",
+    "error": null
+  }
+]
