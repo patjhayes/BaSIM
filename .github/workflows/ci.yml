@@ -6,7 +6,8 @@ on:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    # Python 3.10.11 is unavailable on the Ubuntu 26.04 runner.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
