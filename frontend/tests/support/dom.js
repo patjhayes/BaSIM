@@ -46,19 +46,6 @@ export async function createApp({ submissionError, designResult = defaultDesignR
         resolution_m: 2, min_elev_mAHD: 10, max_elev_mAHD: 12,
       });
     }
-    if (address.includes("/api/spatial/sample-profile")) {
-      requests.push({ type: "profile", points: JSON.parse(options.body.get("points")) });
-      return ok({
-        samples: [
-          { distance_m: 0, ground_surface_mAHD: 12, groundwater_2019_max_mAHD: 10, ground_surface_source: "dpird_contour_interpolation" },
-          { distance_m: 100, ground_surface_mAHD: 11, groundwater_2019_max_mAHD: null, ground_surface_source: "dpird_contour_interpolation" },
-        ],
-        ground_surface_note: "Contour interpolation is approximate.",
-        groundwater_note: "DWER-102 coverage note.",
-        outside_ground_surface_coverage: false,
-        outside_groundwater_coverage: false,
-      });
-    }
     if (address.endsWith("/api/analyses/design")) {
       requests.push({ type: "design", body: JSON.parse(options.body) });
       return submissionError

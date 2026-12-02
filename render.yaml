@@ -5,6 +5,8 @@ services:
     env: python
     buildCommand: "pip install -r requirements.txt"
     startCommand: "python -m uvicorn src.api.main:app --host 0.0.0.0 --port $PORT"
+    # Render manages the probe cadence (every few seconds); it is not set by this Blueprint.
+    # The backend filters this routine endpoint from Uvicorn access logs.
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION

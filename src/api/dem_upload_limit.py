@@ -14,7 +14,6 @@ REPLAY_CHUNK_BYTES = 64 * 1024
 DEM_UPLOAD_PATHS = {
     "/api/basin/extract-dem",
     "/api/spatial/dem-overlay",
-    "/api/spatial/sample-profile",
 }
 
 

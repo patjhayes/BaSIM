@@ -83,27 +83,20 @@ describe("DEM extraction", () => {
   });
 });
 
-describe("regional map and profile tools", () => {
-  it("provides attributed regional layers and samples a drawn terrain/GW profile", async () => {
+describe("regional map layers", () => {
+  it("provides attributed layers without the profile tool or CartoDB", () => {
     const mapLayerNames = app.document.querySelector(".leaflet-control-layers").textContent;
     expect(mapLayerNames).toContain("Aerial — Esri World Imagery");
+    expect(mapLayerNames).toContain("Street — OpenStreetMap");
     expect(mapLayerNames).toContain("DPIRD 2 m contours");
     expect(mapLayerNames).toContain("DWER 2019 max water table");
+    expect(mapLayerNames).not.toContain("CartoDB");
+    expect(app.document.getElementById("draw-profile-line")).toBeNull();
     const attribution = app.document.querySelector(".leaflet-control-attribution").textContent;
     expect(attribution).toContain("DPIRD 2 Metre Contours");
     expect(attribution).toContain("DWER-102");
     expect(attribution).toContain("Tiles © Esri");
-
-    await user.click(el("draw-profile-line"));
-    app.window.__map.trigger("click", { latlng: { lat: -31.95, lng: 115.86 } });
-    app.window.__map.trigger("click", { latlng: { lat: -31.951, lng: 115.861 } });
-    await user.click(el("finish-profile-line"));
-    await waitFor(() => expect(requests("profile")).toHaveLength(1));
-    expect(requests("profile")[0].points).toHaveLength(2);
-    expect(el("profile-panel").hidden).toBe(false);
-    expect(el("profile-status").textContent).toContain("2 points");
-    expect(el("profile-clearance").textContent).toContain("Minimum clearance");
-    expect(el("profile-source-note").textContent).toContain("DWER-102 coverage note.");
+    expect(attribution).not.toContain("CARTO");
   });
 });
 

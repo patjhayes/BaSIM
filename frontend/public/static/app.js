@@ -14,9 +14,7 @@
     const apiUrl = (path) => `${API_BASE}${path}`;
 
     // ── Supabase auth ────────────────────────────────────────────────────
-    // The dashboard requires a valid Supabase session. Anonymous reference
-    // GETs (catalogue, soil profiles) remain public, but the compute endpoints
-    // (/api/simulate, /api/v1/gah_clogging) require a Bearer access token.
+    // The dashboard and its soil/data endpoints require a valid Supabase session.
     const SUPABASE_URL = configuredValue(APP_CONFIG.supabaseUrl);
     const SUPABASE_ANON_KEY = configuredValue(APP_CONFIG.supabaseAnonKey);
     const EULA_VERSION = "2026-09-02-placeholder";
@@ -175,11 +173,6 @@
     let demMapOverlay = null;
     let demMapOverlayFile = null;
     let demMapOverlayPendingFile = null;
-    let profileChart = null;
-    let profileDrawing = false;
-    let profilePoints = [];
-    let profileLine = null;
-    let profilePointLayers = [];
 
     function showDemWarnings(warnings) {
       const list = document.getElementById("dem-warning-list");
@@ -694,7 +687,9 @@
 
       const previousValue = profileSelect.value || "Sand";
       try {
-        const resp = await fetch(apiUrl("/api/soil-profiles"));
+        const resp = await fetch(apiUrl("/api/soil-profiles"), {
+          headers: await authHeaders(),
+        });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const profiles = await resp.json();
         basinSoilProfiles = {};
@@ -724,16 +719,12 @@
       "Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
       "Groundwater: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.",
       "Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
-      "&copy; OpenStreetMap contributors &bull; &copy; CARTO",
+      "&copy; OpenStreetMap contributors",
     ].join(" ");
     const aerialLayer = L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       { maxZoom: 19, attribution: mapAttribution },
     ).addTo(map);
-    const lightLayer = L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-      { maxZoom: 20, subdomains: "abcd", attribution: mapAttribution },
-    );
     const streetLayer = L.tileLayer(
       "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
       { maxZoom: 19, attribution: mapAttribution },
@@ -794,7 +785,6 @@
     });
     const baseLayers = {
       "Aerial — Esri World Imagery": aerialLayer,
-      "Light — CartoDB Positron": lightLayer,
       "Street — OpenStreetMap": streetLayer,
     };
     const overlayLayers = {
@@ -803,6 +793,16 @@
       "WA Soil Type": soilLayer,
     };
     L.control.layers(baseLayers, overlayLayers, { collapsed: true }).addTo(map);
+    const ElevationSourceControl = L.Control.extend({
+      options: { position: "bottomleft" },
+      onAdd: function () {
+        const container = L.DomUtil.create("div", "leaflet-control map-source-control");
+        container.textContent = "Elevation source: DPIRD 2 m contours";
+        container.id = "map-elevation-source";
+        return container;
+      },
+    });
+    map.addControl(new ElevationSourceControl());
 
     let contourRequest = null;
     let contourRequestId = 0;
@@ -856,160 +856,6 @@
     });
     map.on("moveend zoomend", scheduleDpirdContours);
 
-    function clearProfileDrawing() {
-      if (profileLine) map.removeLayer(profileLine);
-      profilePointLayers.forEach(pointLayer => map.removeLayer(pointLayer));
-      profileLine = null;
-      profilePointLayers = [];
-      profilePoints = [];
-    }
-
-    function setProfileDrawingState(active) {
-      profileDrawing = active;
-      const drawButton = document.getElementById("draw-profile-line");
-      const finishButton = document.getElementById("finish-profile-line");
-      const cancelButton = document.getElementById("cancel-profile-line");
-      drawButton.textContent = active ? "Drawing profile…" : "Draw Profile Line";
-      drawButton.disabled = active;
-      finishButton.disabled = !active;
-      cancelButton.disabled = !active;
-      document.getElementById("profile-status").textContent = active
-        ? "Click the map to add profile vertices, then select Finish."
-        : "";
-    }
-
-    function startProfileDrawing() {
-      clearProfileDrawing();
-      if (profileChart) {
-        profileChart.destroy();
-        profileChart = null;
-      }
-      document.getElementById("profile-panel").hidden = false;
-      document.getElementById("profile-clearance").textContent = "";
-      document.getElementById("profile-source-note").textContent = "";
-      setProfileDrawingState(true);
-    }
-
-    function cancelProfileDrawing() {
-      setProfileDrawingState(false);
-      clearProfileDrawing();
-      document.getElementById("profile-status").textContent = "Profile drawing cancelled.";
-    }
-
-    function renderProfile(payload) {
-      const samples = payload.samples || [];
-      const canvas = document.getElementById("profile-canvas");
-      if (profileChart) profileChart.destroy();
-      profileChart = new Chart(canvas, {
-        type: "line",
-        data: {
-          labels: samples.map(point => (point.distance_m / 1000).toFixed(2)),
-          datasets: [
-            {
-              label: "Ground surface (mAHD)", data: samples.map(point => point.ground_surface_mAHD),
-              borderColor: "#4b7752", backgroundColor: "rgba(75,119,82,.12)",
-              pointRadius: 0, spanGaps: false, tension: 0.12,
-            },
-            {
-              label: "DWER 2019 max water table (mAHD)",
-              data: samples.map(point => point.groundwater_2019_max_mAHD),
-              borderColor: "#2578a7", backgroundColor: "rgba(37,120,167,.18)",
-              pointRadius: 0, spanGaps: false, tension: 0.12, fill: { target: "-1" },
-            },
-          ],
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          interaction: { intersect: false, mode: "index" },
-          scales: {
-            x: { title: { display: true, text: "Distance along profile (km)" } },
-            y: { title: { display: true, text: "Elevation (mAHD)" } },
-          },
-        },
-      });
-      const groundwaterValues = samples
-        .map(point => point.groundwater_2019_max_mAHD)
-        .filter(Number.isFinite);
-      let invert = NaN;
-      let invertError = "";
-      if (document.getElementById("inp-geometry-mode").value === "trapezoidal") {
-        invert = Number(document.getElementById("inp-surface-lvl").value);
-      } else {
-        try {
-          invert = activeStageGeometry().invert;
-        } catch (error) {
-          invertError = error.message;
-        }
-      }
-      const clearanceElement = document.getElementById("profile-clearance");
-      if (!Number.isFinite(invert)) {
-        clearanceElement.textContent = `Basin invert is unavailable${invertError ? `: ${invertError}` : "."}`;
-      } else if (groundwaterValues.length) {
-        const clearance = invert - Math.max(...groundwaterValues);
-        clearanceElement.textContent = clearance >= 0
-          ? `Minimum clearance (basin invert − 2019 max groundwater): ${clearance.toFixed(2)} m`
-          : `2019 max groundwater is ${Math.abs(clearance).toFixed(2)} m above the basin invert.`;
-      } else {
-        clearanceElement.textContent = "Basin invert − 2019 max groundwater: outside dataset coverage.";
-      }
-      const sources = [...new Set(samples.map(point => point.ground_surface_source).filter(Boolean))];
-      document.getElementById("map-elevation-source").textContent =
-        sources.includes("user_dem") ? "Elevation source: User DEM"
-          : sources.includes("dpird_contour_interpolation") ? "Elevation source: DPIRD 2 m contours"
-            : "Elevation source: outside dataset coverage";
-      document.getElementById("profile-source-note").textContent = [
-        payload.ground_surface_note,
-        payload.groundwater_note,
-        payload.outside_ground_surface_coverage ? "Ground surface: outside dataset coverage." : "",
-        payload.outside_groundwater_coverage ? "Groundwater: outside dataset coverage." : "",
-      ].filter(Boolean).join(" ");
-      document.getElementById("profile-status").textContent = `Profile sampled at ${samples.length} points.`;
-    }
-
-    async function finishProfileDrawing() {
-      if (profilePoints.length < 2) {
-        document.getElementById("profile-status").textContent = "Add at least two vertices to create a profile.";
-        return;
-      }
-      const form = new FormData();
-      form.append("points", JSON.stringify(profilePoints.map(point => [point.lng, point.lat])));
-      if (demFile) {
-        form.append("file", demFile);
-        const epsg = document.getElementById("dem-epsg").value.trim();
-        if (epsg) form.append("epsg", epsg);
-      }
-      setProfileDrawingState(false);
-      document.getElementById("profile-status").textContent = "Sampling terrain and groundwater…";
-      try {
-        const response = await fetch(apiUrl("/api/spatial/sample-profile"), {
-          method: "POST", headers: await authHeaders(), body: form,
-        });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(typeof payload.detail === "string"
-          ? payload.detail : `Profile sampling failed (HTTP ${response.status}).`);
-        renderProfile(payload);
-      } catch (error) {
-        document.getElementById("profile-status").textContent = error.message;
-      }
-    }
-
-    const ProfileMapControl = L.Control.extend({
-      options: { position: "topright" },
-      onAdd: function () {
-        const container = L.DomUtil.create("div", "leaflet-bar profile-map-control");
-        container.innerHTML =
-          '<button type="button" id="draw-profile-line">Draw Profile Line</button>' +
-          '<button type="button" id="finish-profile-line" disabled>Finish</button>' +
-          '<button type="button" id="cancel-profile-line" disabled>Cancel</button>' +
-          '<span id="map-elevation-source" class="map-source-badge">Elevation source: DPIRD 2 m contours</span>';
-        container.querySelector("#draw-profile-line").addEventListener("click", startProfileDrawing);
-        container.querySelector("#finish-profile-line").addEventListener("click", finishProfileDrawing);
-        container.querySelector("#cancel-profile-line").addEventListener("click", cancelProfileDrawing);
-        return container;
-      },
-    });
-    map.addControl(new ProfileMapControl());
-
     let soilInfoRequest = null;
     let soilInfoRequestId = 0;
     const soilTypeOutput = document.getElementById("site-soil-type");
@@ -1026,6 +872,7 @@
           lng: String(latlng.lng),
         });
         const response = await fetch(apiUrl(`/api/soil-type?${params}`), {
+          headers: await authHeaders(),
           signal: soilInfoRequest.signal,
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1055,21 +902,6 @@
     });
 
     map.on("click", (e) => {
-      if (profileDrawing) {
-        if (profilePoints.length >= 20) {
-          document.getElementById("profile-status").textContent = "A profile can contain no more than 20 vertices.";
-          return;
-        }
-        profilePoints.push(e.latlng);
-        profilePointLayers.push(L.circleMarker(e.latlng, {
-          radius: 4, color: "#b54437", fillOpacity: 0.9,
-        }).addTo(map));
-        if (!profileLine) profileLine = L.polyline(profilePoints, { color: "#b54437", weight: 2 }).addTo(map);
-        else profileLine.setLatLngs(profilePoints);
-        document.getElementById("profile-status").textContent =
-          `${profilePoints.length} profile point${profilePoints.length === 1 ? "" : "s"} added.`;
-        return;
-      }
       if (resultsLocked) return;
       marker.setLatLng(e.latlng);
       document.getElementById("inp-lat").value = e.latlng.lat.toFixed(5);

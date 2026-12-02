@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import logging
 import math
 import os
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 import requests
 
 from src.api.billing import router as billing_router
+from src.api.auth_utils import get_current_user
 from src.api.dem_upload_limit import DemUploadLimitMiddleware
 from src.api.legal import router as legal_router
 from src.api.routes.analyses import router as analyses_router
@@ -71,11 +74,35 @@ WA_SOIL_WMS_URL = (
     "SLIP_Public_Services/Soil_Landscape/MapServer/WMSServer"
 )
 WEB_MERCATOR_RADIUS_M = 6_378_137
+ROBOTS_TXT = "User-agent: *\nDisallow: /api/\n"
+
+
+class HealthCheckAccessLogFilter(logging.Filter):
+    """Keep Render's frequent internal health probes out of application logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if not isinstance(args, tuple) or len(args) < 3:
+            return True
+        method, path = args[1], args[2]
+        return not (
+            method == "GET"
+            and isinstance(path, str)
+            and path.split("?", 1)[0] == "/api/health"
+        )
+
+
+logging.getLogger("uvicorn.access").addFilter(HealthCheckAccessLogFilter())
 
 
 @app.get("/")
 def root() -> dict:
     return {"name": "BaSIM API", "version": app.version}
+
+
+@app.get("/robots.txt", include_in_schema=False, response_class=PlainTextResponse)
+def robots_txt() -> str:
+    return ROBOTS_TXT
 
 
 @app.get("/api/health")
@@ -84,7 +111,8 @@ def health() -> dict:
 
 
 @app.get("/api/soil-profiles")
-def soil_profiles() -> list[dict]:
+def soil_profiles(user: dict = Depends(get_current_user)) -> list[dict]:
+    del user
     return [
         {
             "name": name,
@@ -102,7 +130,9 @@ def soil_profiles() -> list[dict]:
 def soil_type(
     lat: float = Query(..., ge=-85.05112878, le=85.05112878),
     lng: float = Query(..., ge=-180, le=180),
+    user: dict = Depends(get_current_user),
 ) -> dict[str, str | None]:
+    del user
     longitude_rad = math.radians(lng)
     latitude_rad = math.radians(lat)
     x = WEB_MERCATOR_RADIUS_M * longitude_rad

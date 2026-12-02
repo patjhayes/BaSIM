@@ -27,7 +27,6 @@ export function installBrowserShims() {
   const layer = () => ({
     addTo() { return this; }, on() { return this; }, setOpacity() { return this; },
     clearLayers() { return this; }, addData() { return this; }, bindTooltip() { return this; },
-    setLatLngs() { return this; },
   });
   const tileLayer = (url, options = {}) => {
     if (options.attribution && !document.querySelector(".leaflet-control-attribution")) {
@@ -58,13 +57,10 @@ export function installBrowserShims() {
     } addTo() { return this; } } },
     imageOverlay: () => layer(),
     latLngBounds: bounds => bounds,
-    circleMarker: () => layer(),
-    polyline: () => layer(),
     Control: { extend: (definition) => class { onAdd() { return definition.onAdd(); } } },
     DomUtil: { create: (tag, className) => {
       const el = document.createElement(tag); el.className = className; return el;
     } },
-    DomEvent: { disableClickPropagation() {} },
     latLng: (lat, lng) => ({ lat, lng }),
   };
   window.leafletPip = { pointInLayer: () => [] };
