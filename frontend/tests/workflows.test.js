@@ -127,6 +127,9 @@ describe("primary clogging", () => {
     expect(body.basin_use_clogged_layer).toBe(false);
     expect(body.clogging_mode).toBe("uniform");
     expect(el("run-condition-badge").textContent).toContain("Clean Soil");
+    expect(el("design-summary").textContent).toContain("No sizing recommendation was calculated.");
+    expect(el("design-summary").textContent).toContain("performance for the basin geometry you entered.");
+    expect(el("design-summary").textContent).not.toContain("No basin design available.");
     expect(el("table-results-summary").textContent).toContain("42.00");
     expect(el("table-results-summary").textContent).toContain("0.800");
     expect(el("table-results-summary").textContent).toContain("0.200");

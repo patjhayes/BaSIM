@@ -1702,7 +1702,10 @@ function renderResults(data) {
       ${configBlock}
     `;
   } else {
-    ds.innerHTML = `${ccBadgeHTML}<p style="color:var(--muted);padding:1rem">No ${structureLabel.toLowerCase()} design available.</p>`;
+    const designStatus = isBasin
+      ? "No sizing recommendation was calculated. Results below show performance for the basin geometry you entered."
+      : `No sizing recommendation was calculated for this ${structureLabel.toLowerCase()}.`;
+    ds.innerHTML = `${ccBadgeHTML}<p style="color:var(--muted);padding:1rem">${designStatus}</p>`;
   }
 
 
