@@ -717,7 +717,8 @@
     const map = L.map("map").setView([-31.9505, 115.8605], 11);
     const mapAttribution = [
       "Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
-      "Groundwater: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.",
+      "Groundwater contours: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-100) © State of Western Australia (DWER); use is subject to the DWER Active Acceptance Licence.",
+      "Groundwater raster: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.",
       "Soil landscape: DPIRD Best Available (DPIRD-027) © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
       "Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
       "&copy; OpenStreetMap contributors",
@@ -760,28 +761,24 @@
         }
       },
     });
-    const DWER_EXPORT_URL =
-      "https://public-services.slip.wa.gov.au/public/rest/services/SLIP_Public_Services/Environment/MapServer/export";
-    const WaterTableExportLayer = L.GridLayer.extend({
-      createTile: function (coords, done) {
-        const tile = L.DomUtil.create("img", "leaflet-tile");
-        const size = this.getTileSize();
-        const northwest = map.unproject([coords.x * size.x, coords.y * size.y], coords.z);
-        const southeast = map.unproject([(coords.x + 1) * size.x, (coords.y + 1) * size.y], coords.z);
-        const params = new URLSearchParams({
-          bbox: `${northwest.lng},${southeast.lat},${southeast.lng},${northwest.lat}`,
-          bboxSR: "4326", imageSR: "3857", size: `${size.x},${size.y}`,
-          format: "png32", transparent: "true", layers: "show:74", f: "image",
-        });
-        tile.alt = "";
-        tile.onload = () => done(null, tile);
-        tile.onerror = error => done(error, tile);
-        tile.src = `${DWER_EXPORT_URL}?${params}`;
-        return tile;
-      },
+    const DWER_WMS_URL =
+      "https://public-services.slip.wa.gov.au/public/services/SLIP_Public_Services/Environment/MapServer/WMSServer";
+    // WMS layer names differ from the ArcGIS REST layer IDs; 46 is DWER-100 contours.
+    const groundwaterContoursLayer = L.tileLayer.wms(DWER_WMS_URL, {
+      layers: "46",
+      format: "image/png",
+      transparent: true,
+      version: "1.3.0",
+      opacity: 0.9,
+      attribution: "Gnangara–Jandakot 2019 max water-table contours (DWER-100) &copy; State of Western Australia (DWER); DWER Active Acceptance Licence applies",
     });
-    const groundwaterLayer = new WaterTableExportLayer({
-      tileSize: 256, opacity: 0.62, updateWhenIdle: true,
+    const groundwaterRasterLayer = L.tileLayer.wms(DWER_WMS_URL, {
+      layers: "44",
+      format: "image/png",
+      transparent: true,
+      version: "1.3.0",
+      opacity: 0.62,
+      attribution: "Gnangara–Jandakot 2019 max water-table raster (DWER-102) &copy; State of Western Australia (DWER), CC BY 4.0",
     });
     const baseLayers = {
       "Aerial — Esri World Imagery": aerialLayer,
@@ -789,7 +786,8 @@
     };
     const overlayLayers = {
       "DPIRD 2 m contours (zoom 14+)": contourLayer,
-      "DWER 2019 max water table": groundwaterLayer,
+      "DWER 2019 max water-table contours (1 m, DWER-100)": groundwaterContoursLayer,
+      "DWER 2019 max water-table raster (DWER-102)": groundwaterRasterLayer,
       "DPIRD Best Available soil-landscape (DPIRD-027)": soilLandscapeLayer,
     };
     L.control.layers(baseLayers, overlayLayers, { collapsed: true }).addTo(map);
@@ -859,11 +857,13 @@
     let soilInfoRequest = null;
     let soilInfoRequestId = 0;
     const soilLandscapeOutput = document.getElementById("site-soil-landscape");
+    const soilLandscapeDetail = document.getElementById("site-soil-landscape-detail");
 
-    async function updateSiteSoilType(latlng) {
+    async function updateSiteSoilLandscape(latlng) {
       const requestId = ++soilInfoRequestId;
       if (soilInfoRequest) soilInfoRequest.abort();
       soilLandscapeOutput.textContent = "Checking selected location…";
+      soilLandscapeDetail.textContent = "";
       soilInfoRequest = new AbortController();
 
       try {
@@ -882,20 +882,19 @@
         const unit = data.soil_landscape;
         if (!unit) {
           soilLandscapeOutput.textContent = "No DPIRD soil-landscape unit mapped at this location.";
-          soilLandscapeOutput.removeAttribute("title");
+          soilLandscapeDetail.textContent = "";
         } else {
-          soilLandscapeOutput.textContent = [unit.unit_name, unit.unit_symbol].filter(Boolean).join(" — ");
-          soilLandscapeOutput.title = [
-            unit.unit_description,
-            unit.system && `System: ${unit.system}`,
+          soilLandscapeOutput.textContent = unit.unit_description || unit.unit_name || "Soil landscape mapped.";
+          soilLandscapeDetail.textContent = [
+            [unit.unit_name, unit.unit_symbol].filter(Boolean).join(" — "),
             unit.mapping_project && `Survey: ${unit.mapping_project}`,
-            unit.mapping_reliability && `Mapping reliability: ${unit.mapping_reliability}`,
+            unit.mapping_reliability && `Reliability: ${unit.mapping_reliability}`,
           ].filter(Boolean).join("\n");
         }
       } catch (err) {
         if (err.name !== "AbortError" && requestId === soilInfoRequestId) {
           soilLandscapeOutput.textContent = "Unable to retrieve soil landscape. Click the map to try again.";
-          soilLandscapeOutput.removeAttribute("title");
+          soilLandscapeDetail.textContent = "";
           console.warn("Failed to load DPIRD soil-landscape data for selected location", err);
         }
       } finally {
@@ -910,7 +909,7 @@
       const { lat, lng } = marker.getLatLng();
       document.getElementById("inp-lat").value = lat.toFixed(5);
       document.getElementById("inp-lng").value = lng.toFixed(5);
-      updateSiteSoilType(marker.getLatLng());
+      updateSiteSoilLandscape(marker.getLatLng());
       updateLgaWarning();
     });
 
@@ -919,7 +918,7 @@
       marker.setLatLng(e.latlng);
       document.getElementById("inp-lat").value = e.latlng.lat.toFixed(5);
       document.getElementById("inp-lng").value = e.latlng.lng.toFixed(5);
-      updateSiteSoilType(e.latlng);
+      updateSiteSoilLandscape(e.latlng);
       updateLgaWarning();
     });
 
@@ -954,12 +953,12 @@
         if (!isNaN(lat) && !isNaN(lng)) {
           marker.setLatLng([lat, lng]);
           map.setView([lat, lng], map.getZoom(), { animate: false });
-          updateSiteSoilType(L.latLng(lat, lng));
+          updateSiteSoilLandscape(L.latLng(lat, lng));
           updateLgaWarning();
         }
       });
     });
-    updateSiteSoilType(marker.getLatLng());
+    updateSiteSoilLandscape(marker.getLatLng());
 
     // ── Catchment management ────────────────────────────────────────────────
     var catchments = [
@@ -3025,7 +3024,8 @@ function generateReport() {
 
     heading("Data Sources & Attributions", 11, 5);
     para("Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.");
-    para("Groundwater: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.");
+    para("Groundwater contours: Gnangara–Jandakot Water Table Elevation (Contours, 2019 Max, DWER-100) © State of Western Australia (DWER); use is subject to the DWER Active Acceptance Licence.");
+    para("Groundwater raster: Gnangara–Jandakot Water Table Elevation (Raster, 2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.");
     para("Soil landscape: DPIRD Best Available (DPIRD-027) © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.");
     para("Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.");
 

@@ -89,7 +89,8 @@ describe("regional map layers", () => {
     expect(mapLayerNames).toContain("Aerial — Esri World Imagery");
     expect(mapLayerNames).toContain("Street — OpenStreetMap");
     expect(mapLayerNames).toContain("DPIRD 2 m contours");
-    expect(mapLayerNames).toContain("DWER 2019 max water table");
+    expect(mapLayerNames).toContain("DWER 2019 max water-table contours (1 m, DWER-100)");
+    expect(mapLayerNames).toContain("DWER 2019 max water-table raster (DWER-102)");
     expect(mapLayerNames).toContain("DPIRD Best Available soil-landscape (DPIRD-027)");
     expect(mapLayerNames).not.toContain("WA Soil Type");
     expect(mapLayerNames).not.toContain("CartoDB");
@@ -97,9 +98,21 @@ describe("regional map layers", () => {
     const attribution = app.document.querySelector(".leaflet-control-attribution").textContent;
     expect(attribution).toContain("DPIRD 2 Metre Contours");
     expect(attribution).toContain("DWER-102");
+    expect(attribution).toContain("DWER-100");
     expect(attribution).toContain("DPIRD Best Available");
     expect(attribution).toContain("Tiles © Esri");
     expect(attribution).not.toContain("CARTO");
+  });
+
+  it("uses the DWER contour WMS layer and shows a descriptive soil summary", async () => {
+    const dwerContourLayer = app.window.__wmsLayerConfigs.find(config =>
+      config.url.includes("/Environment/MapServer/WMSServer") && config.options.layers === "46");
+    expect(dwerContourLayer).toBeTruthy();
+    expect(app.window.__wmsLayerConfigs.some(config => config.options.layers === "44")).toBe(true);
+
+    await waitFor(() => expect(el("site-soil-landscape").textContent).toContain("SAND - pale"));
+    expect(el("site-soil-landscape-detail").textContent).toContain("EnvGeol S7 phase");
+    expect(el("site-soil-landscape-detail").textContent).toContain("Reliability:");
   });
 });
 

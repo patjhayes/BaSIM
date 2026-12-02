@@ -38,7 +38,7 @@
   <script src="/static/basim-section.js?v=6"></script>
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=22" />
+  <link rel="stylesheet" href="/static/style.css?v=23" />
 </head>
 <body>
 
@@ -102,7 +102,8 @@
       <p style="font-size:.82rem;margin:.5rem 0 0">
         <strong>DPIRD Soil Landscape (DPIRD-027)</strong>
         <span class="info-bubble" title="Best Available soil-landscape mapping; survey scale and reliability vary by area. Use for regional desktop context only, not as a substitute for site investigation.">&#9432;</span>
-        <span id="site-soil-landscape" aria-live="polite">Checking selected location…</span>
+        <span id="site-soil-landscape" class="soil-landscape-description" aria-live="polite">Checking selected location…</span>
+        <small id="site-soil-landscape-detail" class="soil-landscape-detail"></small>
       </p>
     </div>
 
@@ -662,6 +663,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=41"></script>
+<script src="/static/app.js?v=42"></script>
 </body>
 </html>

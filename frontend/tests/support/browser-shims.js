@@ -37,7 +37,11 @@ export function installBrowserShims() {
     }
     return layer();
   };
-  tileLayer.wms = () => layer();
+  window.__wmsLayerConfigs = [];
+  tileLayer.wms = (url, options = {}) => {
+    window.__wmsLayerConfigs.push({ url, options });
+    return layer();
+  };
   const controlLayers = (baseLayers, overlays) => ({
     addTo() {
       const control = document.createElement("div");
@@ -52,9 +56,6 @@ export function installBrowserShims() {
     control: { layers: controlLayers },
     marker: () => ({ ...layer(), getLatLng: () => ({ lat: -31.9505, lng: 115.8605 }), setLatLng() {} }),
     geoJSON: () => layer(),
-    GridLayer: { extend: () => class { constructor(options) { this.options = options; } getTileSize() {
-      const size = this.options.tileSize || 256; return { x: size, y: size };
-    } addTo() { return this; } } },
     imageOverlay: () => layer(),
     latLngBounds: bounds => bounds,
     Control: { extend: (definition) => class { onAdd() { return definition.onAdd(); } } },

@@ -176,6 +176,23 @@ header nav a:hover { color: #fff; }
 .row { display: flex; gap: 0.5rem; }
 .row .field { flex: 1; }
 
+.soil-landscape-description {
+  display: block;
+  margin-top: .2rem;
+  font-size: .78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.soil-landscape-detail {
+  display: block;
+  margin-top: .15rem;
+  color: var(--muted);
+  font-size: .68rem;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .geometry-modes { border: 0; padding: 0; margin: .4rem 0; display: flex; flex-wrap: wrap; gap: .75rem; }
 .geometry-modes legend { font-size: .75rem; margin-bottom: .3rem; }
 .geometry-modes label { font-size: .75rem; }
