@@ -718,6 +718,7 @@
     const mapAttribution = [
       "Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
       "Groundwater: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.",
+      "Soil landscape: DPIRD Best Available (DPIRD-027) © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
       "Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
       "&copy; OpenStreetMap contributors",
     ].join(" ");
@@ -730,20 +731,19 @@
       { maxZoom: 19, attribution: mapAttribution },
     );
 
-    // WA soil-landscape mapping (WA Soil Group), Dept. of Primary Industries and
-    // Regional Development (DPIRD-076), served via the SLIP public WMS.
-    // https://catalogue.data.wa.gov.au/dataset/soil-landscape-mapping-western-australia-attributed-by-wa-soil-group
-    const soilWmsUrl =
+    // Soil Landscape Mapping - Best Available (DPIRD-027), served via SLIP WMS.
+    // https://catalogue.data.wa.gov.au/dataset/soil-landscape-mapping-best-available
+    const soilLandscapeWmsUrl =
       "https://public-services.slip.wa.gov.au/public/services/SLIP_Public_Services/Soil_Landscape/MapServer/WMSServer";
-    const soilLayer = L.tileLayer.wms(
-      soilWmsUrl,
+    const soilLandscapeLayer = L.tileLayer.wms(
+      soilLandscapeWmsUrl,
       {
-        layers: "0",
+        layers: "16",
         format: "image/png",
         transparent: true,
         version: "1.3.0",
         opacity: 0.65,
-        attribution: "Soil-landscape mapping (WA Soil Group) &copy; Government of Western Australia (DPIRD), CC BY 4.0",
+        attribution: "DPIRD Best Available soil-landscape mapping (DPIRD-027) &copy; State of Western Australia (DPIRD), CC BY 4.0",
       },
     );
 
@@ -790,7 +790,7 @@
     const overlayLayers = {
       "DPIRD 2 m contours (zoom 14+)": contourLayer,
       "DWER 2019 max water table": groundwaterLayer,
-      "WA Soil Type": soilLayer,
+      "DPIRD Best Available soil-landscape (DPIRD-027)": soilLandscapeLayer,
     };
     L.control.layers(baseLayers, overlayLayers, { collapsed: true }).addTo(map);
     const ElevationSourceControl = L.Control.extend({
@@ -858,12 +858,12 @@
 
     let soilInfoRequest = null;
     let soilInfoRequestId = 0;
-    const soilTypeOutput = document.getElementById("site-soil-type");
+    const soilLandscapeOutput = document.getElementById("site-soil-landscape");
 
     async function updateSiteSoilType(latlng) {
       const requestId = ++soilInfoRequestId;
       if (soilInfoRequest) soilInfoRequest.abort();
-      soilTypeOutput.textContent = "Checking selected location…";
+      soilLandscapeOutput.textContent = "Checking selected location…";
       soilInfoRequest = new AbortController();
 
       try {
@@ -871,7 +871,7 @@
           lat: String(latlng.lat),
           lng: String(latlng.lng),
         });
-        const response = await fetch(apiUrl(`/api/soil-type?${params}`), {
+        const response = await fetch(apiUrl(`/api/soil-landscape?${params}`), {
           headers: await authHeaders(),
           signal: soilInfoRequest.signal,
         });
@@ -879,11 +879,24 @@
         const data = await response.json();
         if (requestId !== soilInfoRequestId) return;
 
-        soilTypeOutput.textContent = data.soil_type || "No WA soil group mapped at this location.";
+        const unit = data.soil_landscape;
+        if (!unit) {
+          soilLandscapeOutput.textContent = "No DPIRD soil-landscape unit mapped at this location.";
+          soilLandscapeOutput.removeAttribute("title");
+        } else {
+          soilLandscapeOutput.textContent = [unit.unit_name, unit.unit_symbol].filter(Boolean).join(" — ");
+          soilLandscapeOutput.title = [
+            unit.unit_description,
+            unit.system && `System: ${unit.system}`,
+            unit.mapping_project && `Survey: ${unit.mapping_project}`,
+            unit.mapping_reliability && `Mapping reliability: ${unit.mapping_reliability}`,
+          ].filter(Boolean).join("\n");
+        }
       } catch (err) {
         if (err.name !== "AbortError" && requestId === soilInfoRequestId) {
-          soilTypeOutput.textContent = "Unable to retrieve soil type. Click the map to try again.";
-          console.warn("Failed to load WA soil type for selected location", err);
+          soilLandscapeOutput.textContent = "Unable to retrieve soil landscape. Click the map to try again.";
+          soilLandscapeOutput.removeAttribute("title");
+          console.warn("Failed to load DPIRD soil-landscape data for selected location", err);
         }
       } finally {
         if (requestId === soilInfoRequestId) soilInfoRequest = null;
@@ -3013,6 +3026,7 @@ function generateReport() {
     heading("Data Sources & Attributions", 11, 5);
     para("Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.");
     para("Groundwater: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.");
+    para("Soil landscape: DPIRD Best Available (DPIRD-027) © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.");
     para("Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.");
 
     // Footer page numbers

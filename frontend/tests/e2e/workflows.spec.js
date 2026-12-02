@@ -44,8 +44,17 @@ async function setup(page, { error } = {}) {
       response = designResult;
     } else if (url.pathname === "/api/soil-profiles") {
       response = [{ name: "Sand", specific_yield: 0.27 }];
-    } else if (url.pathname === "/api/soil-type") {
-      response = { soil_type: "Sand" };
+    } else if (url.pathname === "/api/soil-landscape") {
+      response = {
+        soil_landscape: {
+          unit_name: "EnvGeol S7 phase",
+          unit_symbol: "211Sp__S7",
+          unit_description: "SAND",
+          system: "211Sp",
+          mapping_project: "Perth Metro Region Environmental Geology",
+          mapping_reliability: "Low data quality, midscale or imprecise mapping",
+        },
+      };
     } else {
       throw new Error(`Unexpected API request: ${url.pathname}`);
     }

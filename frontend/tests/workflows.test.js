@@ -90,11 +90,14 @@ describe("regional map layers", () => {
     expect(mapLayerNames).toContain("Street — OpenStreetMap");
     expect(mapLayerNames).toContain("DPIRD 2 m contours");
     expect(mapLayerNames).toContain("DWER 2019 max water table");
+    expect(mapLayerNames).toContain("DPIRD Best Available soil-landscape (DPIRD-027)");
+    expect(mapLayerNames).not.toContain("WA Soil Type");
     expect(mapLayerNames).not.toContain("CartoDB");
     expect(app.document.getElementById("draw-profile-line")).toBeNull();
     const attribution = app.document.querySelector(".leaflet-control-attribution").textContent;
     expect(attribution).toContain("DPIRD 2 Metre Contours");
     expect(attribution).toContain("DWER-102");
+    expect(attribution).toContain("DPIRD Best Available");
     expect(attribution).toContain("Tiles © Esri");
     expect(attribution).not.toContain("CARTO");
   });

@@ -50,7 +50,7 @@ def test_robots_txt_disallows_api_crawling():
 def test_soil_data_endpoints_require_authentication():
     client = TestClient(app)
     assert client.get("/api/soil-profiles").status_code == 401
-    assert client.get("/api/soil-type?lat=-31.95&lng=115.86").status_code == 401
+    assert client.get("/api/soil-landscape?lat=-31.95&lng=115.86").status_code == 401
 
 
 def test_health_access_filter_only_suppresses_health_probe_records():

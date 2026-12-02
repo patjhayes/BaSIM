@@ -64,7 +64,18 @@ export async function createApp({ submissionError, designResult = defaultDesignR
     if (address.endsWith("/api/jobs/design/result")) return ok(designResult);
     if (address.endsWith("/api/jobs/clogging/result")) return ok(cloggingResult);
     if (address.includes("/api/soil-profiles")) return ok([{ name: "Sand", specific_yield: 0.27 }]);
-    if (address.includes("/api/soil-type")) return ok({ soil_type: "Sand" });
+    if (address.includes("/api/soil-landscape")) {
+      return ok({
+        soil_landscape: {
+          unit_name: "EnvGeol S7 phase",
+          unit_symbol: "211Sp__S7",
+          unit_description: "SAND - pale and olive yellow, medium to coarse-grained",
+          system: "211Sp",
+          mapping_project: "Perth Metro Region Environmental Geology",
+          mapping_reliability: "Low data quality, midscale or imprecise mapping",
+        },
+      });
+    }
     if (address.includes("/static/LGA/")) return ok({ type: "FeatureCollection", features: [] });
     throw new Error(`Unexpected fetch: ${address}`);
   };

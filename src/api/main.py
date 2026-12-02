@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 import logging
-import math
 import os
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -69,11 +69,10 @@ SOIL_PROFILES = (
     ("Clay", 0.068, 0.380, 0.80, 1.09, 0.03),
 )
 
-WA_SOIL_WMS_URL = (
-    "https://public-services.slip.wa.gov.au/public/services/"
-    "SLIP_Public_Services/Soil_Landscape/MapServer/WMSServer"
+SOIL_LANDSCAPE_QUERY_URL = (
+    "https://public-services.slip.wa.gov.au/public/rest/services/"
+    "SLIP_Public_Services/Soil_Landscape/MapServer/10/query"
 )
-WEB_MERCATOR_RADIUS_M = 6_378_137
 ROBOTS_TXT = "User-agent: *\nDisallow: /api/\n"
 
 
@@ -126,73 +125,75 @@ def soil_profiles(user: dict = Depends(get_current_user)) -> list[dict]:
     ]
 
 
-@app.get("/api/soil-type")
-def soil_type(
+@app.get("/api/soil-landscape")
+def soil_landscape(
     lat: float = Query(..., ge=-85.05112878, le=85.05112878),
     lng: float = Query(..., ge=-180, le=180),
     user: dict = Depends(get_current_user),
-) -> dict[str, str | None]:
+) -> dict[str, dict[str, str | None] | None]:
     del user
-    longitude_rad = math.radians(lng)
-    latitude_rad = math.radians(lat)
-    x = WEB_MERCATOR_RADIUS_M * longitude_rad
-    y = WEB_MERCATOR_RADIUS_M * math.log(math.tan(math.pi / 4 + latitude_rad / 2))
-    pixel_radius_m = 0.5
     params = {
-        "SERVICE": "WMS",
-        "VERSION": "1.3.0",
-        "REQUEST": "GetFeatureInfo",
-        "LAYERS": "0",
-        "QUERY_LAYERS": "0",
-        "STYLES": "",
-        "CRS": "EPSG:3857",
-        "BBOX": (
-            f"{x - pixel_radius_m},{y - pixel_radius_m},"
-            f"{x + pixel_radius_m},{y + pixel_radius_m}"
-        ),
-        "WIDTH": "1",
-        "HEIGHT": "1",
-        "I": "0",
-        "J": "0",
-        "INFO_FORMAT": "application/geo+json",
-        "FEATURE_COUNT": "1",
+        "geometry": json.dumps({
+            "x": lng,
+            "y": lat,
+            "spatialReference": {"wkid": 4326},
+        }),
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "outFields": "mu_name,mu_symbol,mu_sum_des,mu_system,proj_name,proj_relia",
+        "returnGeometry": "false",
+        "f": "json",
     }
 
     try:
-        response = requests.get(WA_SOIL_WMS_URL, params=params, timeout=10)
+        response = requests.get(SOIL_LANDSCAPE_QUERY_URL, params=params, timeout=10)
         response.raise_for_status()
         data = response.json()
     except requests.RequestException as exc:
         raise HTTPException(
             status_code=502,
-            detail="WA soil type service is unavailable",
+            detail="DPIRD soil-landscape service is unavailable",
         ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=502,
-            detail="WA soil type service returned invalid data",
+            detail="DPIRD soil-landscape service returned invalid data",
         ) from exc
 
     if not isinstance(data, dict) or not isinstance(data.get("features"), list):
         raise HTTPException(
             status_code=502,
-            detail="WA soil type service returned invalid data",
+            detail="DPIRD soil-landscape service returned invalid data",
         )
     features = data["features"]
     if not features:
-        return {"soil_type": None}
+        return {"soil_landscape": None}
     feature = features[0]
-    if not isinstance(feature, dict) or not isinstance(feature.get("properties"), dict):
+    if not isinstance(feature, dict) or not isinstance(feature.get("attributes"), dict):
         raise HTTPException(
             status_code=502,
-            detail="WA soil type service returned invalid feature data",
+            detail="DPIRD soil-landscape service returned invalid feature data",
         )
-    soil_type = feature["properties"].get("Decoded WA Soil Group description")
-    if not isinstance(soil_type, str) or not soil_type:
+
+    attributes = feature["attributes"]
+    soil_landscape_fields = {
+        "unit_name": "mu_name",
+        "unit_symbol": "mu_symbol",
+        "unit_description": "mu_sum_des",
+        "system": "mu_system",
+        "mapping_project": "proj_name",
+        "mapping_reliability": "proj_relia",
+    }
+    soil_landscape_data = {
+        key: attributes.get(field) if isinstance(attributes.get(field), str) else None
+        for key, field in soil_landscape_fields.items()
+    }
+    if not soil_landscape_data["unit_name"] and not soil_landscape_data["unit_symbol"]:
         raise HTTPException(
             status_code=502,
-            detail="WA soil type service returned no soil group description",
+            detail="DPIRD soil-landscape service returned no map unit",
         )
     return {
-        "soil_type": soil_type,
+        "soil_landscape": soil_landscape_data,
     }
