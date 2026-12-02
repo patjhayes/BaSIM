@@ -192,8 +192,8 @@
   <li><strong>Enter the Green-Ampt / groundwater parameters</strong> &mdash; either pick a USDA soil-texture class to auto-fill the defaults, or specify custom values (initial moisture deficit &Delta;&theta;, capillary suction &psi;, specific yield S<sub>y</sub>), and the groundwater/aquifer levels in m AHD.</li>
   <li><strong>(Optional) Apply a climate-change scenario</strong> to uplift the design rainfall depths.</li>
   <li><strong>Run the analysis.</strong> Review the critical-event summary, the depth/mound/infiltration time-series, and any overtopping warnings.</li>
-  <li><strong>Run Maintenance Planning.</strong> This is <strong>not optional</strong> &mdash; the basin must be designed for its end-of-life (clogged) performance. Run the multi-year clogging analysis (with mounding) to confirm the basin still drains within the design time over the asset life, and to set the maintenance/rehabilitation schedule. Agree the clogging parameters and timeline with the asset owner (see &sect;15).</li>
-  <li><strong>Save or clear.</strong> After a run the design inputs are <strong>locked</strong> so the on-screen results always match the inputs that produced them. Generate the PDF report to keep a record (this requires a completed Maintenance Planning run &mdash; see &sect;17), then press <strong>Clear Results</strong> to unlock the inputs and iterate.</li>
+  <li><strong>Run Maintenance Planning.</strong> This is <strong>not optional</strong> &mdash; the basin must be designed for its end-of-life (clogged) performance. Run the multi-year clogging analysis (with mounding) to confirm the basin still drains within the design time over the asset life, and to set the maintenance/rehabilitation schedule. Agree the clogging parameters and timeline with the asset owner (see <a href="#clogging">&sect;15</a>).</li>
+  <li><strong>Save or clear.</strong> After a run the design inputs are <strong>locked</strong> so the on-screen results always match the inputs that produced them. Generate the PDF report to keep a record (this requires a completed Maintenance Planning run &mdash; see <a href="#outputs">&sect;17</a>), then press <strong>Clear Results</strong> to unlock the inputs and iterate.</li>
 </ol>
 
 <p><strong>Regional soil map:</strong> The site-location panel and map layer use DPIRD's <a href="https://catalogue.data.wa.gov.au/dataset/soil-landscape-mapping-best-available" target="_blank" rel="noopener">Soil Landscape Mapping - Best Available (DPIRD-027)</a>, licensed under CC BY 4.0. Map-unit reliability and source survey vary by area; use it for desktop context only and confirm site conditions through investigation. The linked <a href="https://library.dpird.wa.gov.au/gis_maps/12/" target="_blank" rel="noopener">2003 Perth soils and landforms map</a> is a static library map, not a live GIS service.</p>
@@ -355,10 +355,6 @@ $$V(z) = L_bW_bz + m(L_b+W_b)z^2 + \tfrac{4}{3}m^2 z^3$$
 </table>
 <p>These are baseline design values only &mdash; site-specific testing should be used where available, particularly for Tamala Limestone where karstic/solutional features can produce a very wide conductivity range.</p>
 
-<div class="warn">
-  <strong>Avoid double-penalisation.</strong> Do <em>not</em> enter a K value that was already damped by shallow-groundwater interaction during the field test. A test run too close to the water table measures a system response, not the true soil property. Using such a value double-counts the groundwater effect &mdash; once in the Green-Ampt term and again in the Hantush mound &mdash; and yields an over-sized, inefficient basin.
-</div>
-
 <h3>8.3 Soil moderation factor U</h3>
 <div class="param"><strong>Input:</strong> <code>soil_moderation_factor</code> (Sand 0.5, Sandy Clay 1.0, Medium/Heavy Clay 2.0).</div>
 <p>Soils are heterogeneous: point-scale field tests mis-represent the areal conductivity &mdash; they tend to <em>over</em>estimate sand and <em>under</em>estimate clay. The Soil Moderation Factor (Engineers Australia, 2006) corrects for this. GAH-3D applies it to the field-measured K internally:</p>
@@ -436,7 +432,7 @@ $$H_m(t) = \frac{\Delta t}{S_y}\sum_j R_j\;\text{erf}\!\left(\frac{L/2}{\sqrt{4\
 <h3>11.6 Basin mass balance</h3>
 <p>At every timestep GAH-3D steps the forward mass balance:</p>
 $$S(t+\Delta t) = S(t) + (Q_{\text{in}} - Q_{\text{infil}} - Q_{\text{out}})\Delta t$$
-<p>with $Q_{\text{infil}} = f_{\text{actual}} \cdot A_{\text{active}}(h)$, where $A_{\text{active}}$ is the wetted plan area (including batters) at the current depth, and $Q_{\text{out}}$ is the discharge through hydraulic outflow structures (&sect;13). After the storm ends ($Q_{\text{in}}=0$) routing continues until the basin drains. The total post-storm drain time is reported.</p>
+<p>with $Q_{\text{infil}} = f_{\text{actual}} \cdot A_{\text{active}}(h)$, where $A_{\text{active}}$ is the wetted plan area (including batters) at the current depth, and $Q_{\text{out}}$ is the discharge through hydraulic outflow structures (<a href="#structures">&sect;13</a>). After the storm ends ($Q_{\text{in}}=0$) routing continues until the basin drains. The total post-storm drain time is reported.</p>
 
 <!-- =================================================================== -->
 <h2 id="pooling">12. Overtopping &amp; Pooling</h2>
@@ -446,7 +442,7 @@ $$S(t+\Delta t) = S(t) + (Q_{\text{in}} - Q_{\text{infil}} - Q_{\text{out}})\Del
 <!-- =================================================================== -->
 <h2 id="structures">13. Hydraulic Outflow Structures</h2>
 <div class="param"><strong>Input (optional):</strong> a list of outflow structures &mdash; enable the <em>Hydraulic Structures</em> card and add any number of weirs, culverts and/or grated pits, each with its own level and geometry.</div>
-<p>Infiltration basins usually include a controlled <strong>outflow</strong> so that events larger than the infiltration design are released to a downstream system rather than overtopping uncontrolled (&sect;12). BaSIM lets you add surface-outflow structures that discharge once the ponded level reaches their crest/inlet/invert. They operate on the <strong>surface storage only</strong>: each timestep the structure discharge is computed from the current ponded depth and removed from storage, capped to the water available. The infiltration and groundwater-mound mechanics (&sect;11) are <em>unchanged</em>, so the validated GAH-3D engine is preserved &mdash; structures simply lower the ponded depth and shorten the drain time.</p>
+<p>Infiltration basins usually include a controlled <strong>outflow</strong> so that events larger than the infiltration design are released to a downstream system rather than overtopping uncontrolled (<a href="#pooling">&sect;12</a>). BaSIM lets you add surface-outflow structures that discharge once the ponded level reaches their crest/inlet/invert. They operate on the <strong>surface storage only</strong>: each timestep the structure discharge is computed from the current ponded depth and removed from storage, capped to the water available. The infiltration and groundwater-mound mechanics (<a href="#gah3d">&sect;11</a>) are <em>unchanged</em>, so the validated GAH-3D engine is preserved &mdash; structures simply lower the ponded depth and shorten the drain time.</p>
 
 <h3>13.1 Broad-crested weir</h3>
 <div class="param"><strong>Inputs:</strong> crest level (m AHD), crest length, lining (bare earth / concrete / rock-lined).</div>
@@ -464,7 +460,7 @@ $$Q = C_d\,L\,H^{3/2}, \qquad H = \max(0,\; \text{water level} - \text{crest})$$
 $$Q = \min\!\big(C_w\,P\,H^{3/2},\; C_o\,A_{\text{open}}\sqrt{2gH}\big)$$
 <p>where $P$ is the grate perimeter, $A_{\text{open}}$ the open area (plan area &times; open-area ratio), and $H$ the head above the grate.</p>
 
-<p>All structures appear in the <strong>Design Preview</strong> section and plan at their set levels (&sect;17), and their discharge is deducted from surface storage during routing.</p>
+<p>All structures appear in the <strong>Design Preview</strong> section and plan at their set levels (<a href="#outputs">&sect;17</a>), and their discharge is deducted from surface storage during routing.</p>
 
 <!-- =================================================================== -->
 <h2 id="climate">14. Climate Change Factors</h2>
@@ -491,33 +487,33 @@ $$P_{\text{future}} = P_{\text{historical}} \times \text{factor}(\text{SSP}, \te
   <li>Adopt the <em>N</em>th-highest, where $N$ = the pattern-rank parameter (default 4);</li>
   <li>The <strong>critical duration</strong> is the adopted pattern (across all durations) producing the greatest peak depth.</li>
 </ol>
-<p>BaSIM separately ranks patterns by post-storm drain time, adopts the same rank for each duration, and tracks the adopted event with the longest drain time as the <strong>critical drawdown</strong> event. The adopted design pattern is distinct from the median display in the Results Dashboard (&sect;17.2).</p>
+<p>BaSIM separately ranks patterns by post-storm drain time, adopts the same rank for each duration, and tracks the adopted event with the longest drain time as the <strong>critical drawdown</strong> event. The adopted design pattern is distinct from the median display in the Results Dashboard (<a href="#results-dashboard">&sect;17.2</a>).</p>
 
 <!-- =================================================================== -->
 <h2 id="outputs">17. Interpreting the Outputs &amp; Reporting</h2>
 <table>
   <tr><th>Output</th><th>What it means</th></tr>
-  <tr><td><strong>Peak depth (m)</strong></td><td>Maximum water depth in the basin during the critical event. If it exceeds the design max depth, the basin overtops (see &sect;12).</td></tr>
+  <tr><td><strong>Peak depth (m)</strong></td><td>Maximum water depth in the basin during the critical event. If it exceeds the design max depth, the basin overtops (see <a href="#pooling">&sect;12</a>).</td></tr>
   <tr><td><strong>Peak storage (m&sup3;)</strong></td><td>Maximum stored volume during the critical event.</td></tr>
   <tr><td><strong>Total infiltration (m&sup3;)</strong></td><td>Cumulative volume infiltrated over the routing window.</td></tr>
   <tr><td><strong>Drain time (hr)</strong></td><td>Time from storm end to the basin effectively emptying. Compare against your council's drain-time criterion (often 24&ndash;72 hr).</td></tr>
   <tr><td><strong>Peak mound (m)</strong></td><td>Maximum groundwater-mound rise above the static water table beneath the basin centre.</td></tr>
   <tr><td><strong>Overtopping / overflow (m&sup3;)</strong></td><td>Volume stored above the basin crest when the design depth is exceeded.</td></tr>
-  <tr><td><strong>Warnings</strong></td><td>Summary and per-event overtopping notices (see &sect;12).</td></tr>
+  <tr><td><strong>Warnings</strong></td><td>Summary and per-event overtopping notices (see <a href="#pooling">&sect;12</a>).</td></tr>
 </table>
-<div class="warn"><strong>Design judgement.</strong> A basin that overtops in the design event, or whose drain time exceeds the council criterion, should be enlarged (increase base area or depth) or have its inflow reduced (source control). The basin must also be designed for its <strong>end-of-life (clogged) performance</strong> &mdash; run the <strong>Maintenance Planning</strong> analysis (&sect;15), with clogging parameters and timeline agreed with the asset owner, to confirm acceptable performance over the asset life and to set the maintenance schedule.</div>
+<div class="warn"><strong>Design judgement.</strong> A basin that overtops in the design event, or whose drain time exceeds the council criterion, should be enlarged (increase base area or depth) or have its inflow reduced (source control). The basin must also be designed for its <strong>end-of-life (clogged) performance</strong> &mdash; run the <strong>Maintenance Planning</strong> analysis (<a href="#clogging">&sect;15</a>), with clogging parameters and timeline agreed with the asset owner, to confirm acceptable performance over the asset life and to set the maintenance schedule.</div>
 
 <h3>17.1 Design Preview &mdash; 2D section &amp; plan</h3>
 <p>The Design Preview shows a live, interactive <strong>cross-section</strong> and <strong>plan</strong> of the basin that update as you edit the geometry, groundwater levels and hydraulic structures &mdash; <em>before</em> you run. The section is drawn to <strong>true 1:1 scale</strong>, so the batters are shown at exactly the side slope you entered, together with the design groundwater level, the saturated zone and the base aquifer. After a run it overlays the critical ponded water level and the peak groundwater mound.</p>
 
-<h3>17.2 Results Dashboard</h3>
-<p>The Results Dashboard plots the ponded-depth time-series for a selected duration (all 10 temporal patterns, with the allowable depth marked) and the groundwater response (mound, effective infiltration rate, cumulative infiltration) for the highlighted pattern. For 10 distinct peak depths, the highlighted pattern has the fifth-highest peak; ties may select another pattern with the same peak. This median display is not the <strong>adopted pattern</strong> used for design selection (fourth-highest by default; see &sect;16). Toggle buttons jump to the <strong>critical depth</strong> and <strong>critical drawdown</strong> events. The Design Summary tab's <strong>median peak ponded depth per duration</strong> bar chart averages the fifth- and sixth-highest peaks for 10 patterns, so it too can differ from the adopted pattern.</p>
+<h3 id="results-dashboard">17.2 Results Dashboard</h3>
+<p>The Results Dashboard plots the ponded-depth time-series for a selected duration (all 10 temporal patterns, with the allowable depth marked) and the groundwater response (mound, effective infiltration rate, cumulative infiltration) for the highlighted pattern. For 10 distinct peak depths, the highlighted pattern has the fifth-highest peak; ties may select another pattern with the same peak. This median display is not the <strong>adopted pattern</strong> used for design selection (fourth-highest by default; see <a href="#selection">&sect;16</a>). Toggle buttons jump to the <strong>critical depth</strong> and <strong>critical drawdown</strong> events. The Design Summary tab's <strong>median peak ponded depth per duration</strong> bar chart averages the fifth- and sixth-highest peaks for 10 patterns, so it too can differ from the adopted pattern.</p>
 
 <h3>17.3 Input lock</h3>
 <p>Once results are on screen the design inputs are <strong>locked</strong> so the displayed results always correspond to the inputs that produced them. Use <strong>Clear Results</strong> to unlock the inputs (and reset the preview to design mode) before changing parameters and re-running.</p>
 
 <h3>17.4 PDF report &amp; hydrograph export</h3>
-<p><strong>Generate Report</strong> produces a PDF design record containing: the site location; the hydrology (AEP, durations, catchments); the soil, hydraulic and groundwater parameters; the cross-section and plan; the results summary with the median peak-depth-per-duration chart (&sect;17.2); the critical ponded-depth and critical-drawdown graphs; and the clogging (Maintenance Planning) timeline and table. The full design-storm <strong>hydrographs are exported alongside as a CSV</strong> rather than enlarging the PDF. The report requires a completed <strong>Maintenance Planning</strong> run (&sect;15) &mdash; clogging must be considered before a design record is issued.</p>
+<p><strong>Generate Report</strong> produces a PDF design record containing: the site location; the hydrology (AEP, durations, catchments); the soil, hydraulic and groundwater parameters; the cross-section and plan; the results summary with the median peak-depth-per-duration chart (<a href="#results-dashboard">&sect;17.2</a>); the critical ponded-depth and critical-drawdown graphs; and the clogging (Maintenance Planning) timeline and table. The full design-storm <strong>hydrographs are exported alongside as a CSV</strong> rather than enlarging the PDF. The report requires a completed <strong>Maintenance Planning</strong> run (<a href="#clogging">&sect;15</a>) &mdash; clogging must be considered before a design record is issued.</p>
 
 <!-- =================================================================== -->
 <h2 id="references">18. References</h2>
