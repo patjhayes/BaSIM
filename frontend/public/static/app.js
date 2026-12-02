@@ -715,21 +715,16 @@
 
     // ── Map setup ───────────────────────────────────────────────────────────
     const map = L.map("map").setView([-31.9505, 115.8605], 11);
-    const mapAttribution = [
-      "Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
-      "Groundwater contours: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-100) © State of Western Australia (DWER); use is subject to the DWER Active Acceptance Licence.",
-      "Groundwater raster: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.",
-      "Soil landscape: DPIRD Best Available (DPIRD-027) © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
-      "Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
-      "&copy; OpenStreetMap contributors",
-    ].join(" ");
     const aerialLayer = L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      { maxZoom: 19, attribution: mapAttribution },
+      {
+        maxZoom: 19,
+        attribution: "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
+      },
     ).addTo(map);
     const streetLayer = L.tileLayer(
       "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-      { maxZoom: 19, attribution: mapAttribution },
+      { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" },
     );
 
     // Soil Landscape Mapping - Best Available (DPIRD-027), served via SLIP WMS.
@@ -752,6 +747,7 @@
       "https://public-services.slip.wa.gov.au/public/rest/services/SLIP_Public_Services/Terrain/MapServer/0/query";
     const contourLayer = L.geoJSON(null, {
       style: { color: "#a77a45", weight: 1.2, opacity: 0.78 },
+      attribution: "DPIRD 2 Metre Contours &copy; State of Western Australia (DPIRD), CC BY 4.0",
       onEachFeature: (feature, layer) => {
         const elevation = feature.properties && feature.properties.elevation_m;
         if (Number.isFinite(Number(elevation))) {
@@ -791,6 +787,77 @@
       "DPIRD Best Available soil-landscape (DPIRD-027)": soilLandscapeLayer,
     };
     L.control.layers(baseLayers, overlayLayers, { collapsed: true }).addTo(map);
+    let groundwaterContoursVisible = false;
+    let groundwaterIdentifyRequest = null;
+    let groundwaterIdentifyRequestId = 0;
+    map.on("overlayadd", event => {
+      if (event.layer === groundwaterContoursLayer) groundwaterContoursVisible = true;
+    });
+    map.on("overlayremove", event => {
+      if (event.layer === groundwaterContoursLayer) {
+        groundwaterContoursVisible = false;
+        if (groundwaterIdentifyRequest) groundwaterIdentifyRequest.abort();
+      }
+    });
+    async function showGroundwaterContourValue(latlng) {
+      if (groundwaterIdentifyRequest) groundwaterIdentifyRequest.abort();
+      const requestId = ++groundwaterIdentifyRequestId;
+      groundwaterIdentifyRequest = new AbortController();
+      const bounds = map.getBounds();
+      const northwest = map.options.crs.project(L.latLng(bounds.getNorth(), bounds.getWest()));
+      const southeast = map.options.crs.project(L.latLng(bounds.getSouth(), bounds.getEast()));
+      const size = map.getSize();
+      const clickPoint = map.latLngToContainerPoint(latlng);
+      const width = Math.max(1, Math.round(size.x));
+      const height = Math.max(1, Math.round(size.y));
+      const params = new URLSearchParams({
+        SERVICE: "WMS",
+        REQUEST: "GetFeatureInfo",
+        VERSION: "1.3.0",
+        LAYERS: "46",
+        QUERY_LAYERS: "46",
+        STYLES: "",
+        CRS: "EPSG:3857",
+        BBOX: `${northwest.x},${southeast.y},${southeast.x},${northwest.y}`,
+        WIDTH: String(width),
+        HEIGHT: String(height),
+        I: String(Math.min(width - 1, Math.max(0, Math.floor(clickPoint.x)))),
+        J: String(Math.min(height - 1, Math.max(0, Math.floor(clickPoint.y)))),
+        INFO_FORMAT: "application/geo+json",
+        FEATURE_COUNT: "1",
+      });
+
+      try {
+        const response = await fetch(`${DWER_WMS_URL}?${params}`, {
+          signal: groundwaterIdentifyRequest.signal,
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (requestId !== groundwaterIdentifyRequestId) return;
+        const feature = Array.isArray(data.features) ? data.features[0] : null;
+        const value = feature && feature.properties && feature.properties.contour;
+        const content = value != null && Number.isFinite(Number(value))
+          ? `2019 max water-table contour: ${Number(value).toFixed(0)} m AHD`
+          : "No contour at this point. Click directly on a contour line.";
+        L.popup({ closeButton: true, autoClose: true })
+          .setLatLng(latlng)
+          .setContent(content)
+          .openOn(map);
+      } catch (error) {
+        if (error.name !== "AbortError" && requestId === groundwaterIdentifyRequestId) {
+          console.warn("Unable to identify DWER water-table contour", error);
+          L.popup({ closeButton: true, autoClose: true })
+            .setLatLng(latlng)
+            .setContent("Unable to retrieve the contour value. Please try again.")
+            .openOn(map);
+        }
+      } finally {
+        if (requestId === groundwaterIdentifyRequestId) groundwaterIdentifyRequest = null;
+      }
+    }
+    map.on("click", event => {
+      if (groundwaterContoursVisible) showGroundwaterContourValue(event.latlng);
+    });
     const ElevationSourceControl = L.Control.extend({
       options: { position: "bottomleft" },
       onAdd: function () {

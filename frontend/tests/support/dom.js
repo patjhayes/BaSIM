@@ -76,6 +76,13 @@ export async function createApp({ submissionError, designResult = defaultDesignR
         },
       });
     }
+    if (address.includes("/Environment/MapServer/WMSServer") && address.includes("REQUEST=GetFeatureInfo")) {
+      window.__dwerIdentifyRequests.push(address);
+      return ok({
+        type: "FeatureCollection",
+        features: [{ properties: { contour: "5" } }],
+      });
+    }
     if (address.includes("/static/LGA/")) return ok({ type: "FeatureCollection", features: [] });
     throw new Error(`Unexpected fetch: ${address}`);
   };

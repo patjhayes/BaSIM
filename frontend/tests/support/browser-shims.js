@@ -9,7 +9,7 @@ export function installBrowserShims() {
   }) };
   const map = {
     handlers: {},
-    options: { crs: { project: value => value } },
+    options: { crs: { project: value => ({ x: value.lng, y: value.lat }) } },
     setView() { return this; },
     on(events, callback) {
       events.split(/\s+/).forEach(event => { (this.handlers[event] ||= []).push(callback); });
@@ -19,11 +19,14 @@ export function installBrowserShims() {
     removeLayer() {},
     getZoom() { return 11; },
     addControl(control) { document.getElementById("map").appendChild(control.onAdd()); },
-    unproject() { return { lat: 0, lng: 0 }; }, fitBounds() {}, getBounds() {
+    getSize() { return { x: 400, y: 340 }; },
+    latLngToContainerPoint() { return { x: 200, y: 170 }; },
+    fitBounds() {}, getBounds() {
       return { getWest: () => 115, getEast: () => 116, getSouth: () => -32, getNorth: () => -31 };
     },
   };
   window.__map = map;
+  window.__dwerIdentifyRequests = [];
   const layer = () => ({
     addTo() { return this; }, on() { return this; }, setOpacity() { return this; },
     clearLayers() { return this; }, addData() { return this; }, bindTooltip() { return this; },
@@ -39,8 +42,9 @@ export function installBrowserShims() {
   };
   window.__wmsLayerConfigs = [];
   tileLayer.wms = (url, options = {}) => {
-    window.__wmsLayerConfigs.push({ url, options });
-    return layer();
+    const wmsLayer = layer();
+    window.__wmsLayerConfigs.push({ url, options, layer: wmsLayer });
+    return wmsLayer;
   };
   const controlLayers = (baseLayers, overlays) => ({
     addTo() {
@@ -53,6 +57,11 @@ export function installBrowserShims() {
   });
   window.L = {
     map: () => map, tileLayer,
+    popup: () => ({
+      setLatLng() { return this; },
+      setContent(content) { window.__lastMapPopupContent = content; return this; },
+      openOn() { return this; },
+    }),
     control: { layers: controlLayers },
     marker: () => ({ ...layer(), getLatLng: () => ({ lat: -31.9505, lng: 115.8605 }), setLatLng() {} }),
     geoJSON: () => layer(),

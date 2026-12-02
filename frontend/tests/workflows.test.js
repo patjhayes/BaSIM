@@ -96,11 +96,9 @@ describe("regional map layers", () => {
     expect(mapLayerNames).not.toContain("CartoDB");
     expect(app.document.getElementById("draw-profile-line")).toBeNull();
     const attribution = app.document.querySelector(".leaflet-control-attribution").textContent;
-    expect(attribution).toContain("DPIRD 2 Metre Contours");
-    expect(attribution).toContain("DWER-102");
-    expect(attribution).toContain("DWER-100");
-    expect(attribution).toContain("DPIRD Best Available");
     expect(attribution).toContain("Tiles © Esri");
+    expect(attribution).not.toContain("DWER");
+    expect(attribution).not.toContain("DPIRD");
     expect(attribution).not.toContain("CARTO");
   });
 
@@ -109,10 +107,16 @@ describe("regional map layers", () => {
       config.url.includes("/Environment/MapServer/WMSServer") && config.options.layers === "46");
     expect(dwerContourLayer).toBeTruthy();
     expect(app.window.__wmsLayerConfigs.some(config => config.options.layers === "44")).toBe(true);
+    expect(dwerContourLayer.options.attribution).toContain("DWER-100");
 
     await waitFor(() => expect(el("site-soil-landscape").textContent).toContain("SAND - pale"));
     expect(el("site-soil-landscape-detail").textContent).toContain("EnvGeol S7 phase");
     expect(el("site-soil-landscape-detail").textContent).toContain("Reliability:");
+
+    app.window.__map.trigger("overlayadd", { layer: dwerContourLayer.layer });
+    app.window.__map.trigger("click", { latlng: { lat: -31.95, lng: 115.86 } });
+    await waitFor(() => expect(app.window.__lastMapPopupContent).toContain("5 m AHD"));
+    expect(app.window.__dwerIdentifyRequests[0]).toContain("QUERY_LAYERS=46");
   });
 });
 
