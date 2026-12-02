@@ -11,6 +11,8 @@ import numpy as np
 from rasterio.crs import CRS
 from rasterio.errors import CRSError, RasterioError
 from rasterio.io import MemoryFile
+from rasterio.transform import Affine, array_bounds
+from rasterio.warp import Resampling, calculate_default_transform, reproject
 from scipy.ndimage import binary_dilation, distance_transform_edt, label
 
 
@@ -44,13 +46,13 @@ def _check_shape(rows: int, columns: int) -> None:
         raise ValueError("DEM dimensions must be between 2×2 and 500×500 cells.")
 
 
-def _read_ascii(content: bytes, epsg: Optional[int]) -> tuple[np.ndarray, np.ndarray, tuple[float, ...]]:
+def _read_ascii(content: bytes, epsg: Optional[int]) -> tuple[np.ndarray, np.ndarray, tuple[float, ...], CRS]:
     if epsg is None:
-        raise ValueError("ASCII grids require a projected metric EPSG code.")
+        raise ValueError("ASCII grids require an EPSG code.")
     try:
-        _metric_crs(CRS.from_epsg(epsg))
+        crs = CRS.from_epsg(epsg)
     except CRSError as exc:
-        raise ValueError("Invalid projected metric EPSG code.") from exc
+        raise ValueError("Invalid DEM EPSG code.") from exc
     try:
         lines = content.decode("utf-8-sig").splitlines()
     except UnicodeDecodeError as exc:
@@ -109,17 +111,23 @@ def _read_ascii(content: bytes, epsg: Optional[int]) -> tuple[np.ndarray, np.nda
     cell = fields["cellsize"]
     x = fields.get("xllcorner", fields.get("xllcenter", 0) - cell / 2)
     y = fields.get("yllcorner", fields.get("yllcenter", 0) - cell / 2)
-    return grid, mask, (cell, 0.0, x, 0.0, -cell, y + rows * cell)
+    return grid, mask, (cell, 0.0, x, 0.0, -cell, y + rows * cell), crs
 
 
-def _read_tiff(content: bytes) -> tuple[np.ndarray, np.ndarray, tuple[float, ...]]:
+def _read_tiff(content: bytes, epsg: Optional[int] = None) -> tuple[np.ndarray, np.ndarray, tuple[float, ...], CRS]:
     try:
         with MemoryFile(content) as memory:
             with memory.open(driver="GTiff") as src:
                 _check_shape(src.height, src.width)
                 if src.count != 1:
                     raise ValueError("GeoTIFF must contain exactly one elevation band.")
-                _metric_crs(src.crs)
+                crs = src.crs
+                if crs is None:
+                    if epsg is None:
+                        raise ValueError(
+                            "GeoTIFF has no embedded CRS. Select the coordinate system used by this file."
+                        )
+                    crs = CRS.from_epsg(epsg)
                 transform = src.transform
                 matrix = (transform.a, transform.b, transform.c,
                           transform.d, transform.e, transform.f)
@@ -134,7 +142,57 @@ def _read_tiff(content: bytes) -> tuple[np.ndarray, np.ndarray, tuple[float, ...
                     raise ValueError("GeoTIFF contains non-finite elevations outside the nodata mask.")
     except RasterioError as exc:
         raise ValueError("Unable to read GeoTIFF raster.") from exc
-    return grid, mask, matrix
+    return grid, mask, matrix, crs
+
+
+def _project_to_metric(
+    grid: np.ndarray,
+    valid: np.ndarray,
+    transform_values: tuple[float, ...],
+    source_crs: CRS,
+) -> tuple[np.ndarray, np.ndarray, tuple[float, ...]]:
+    try:
+        _metric_crs(source_crs)
+        return grid, valid, transform_values
+    except ValueError:
+        pass
+
+    affine = Affine(*transform_values)
+    left, bottom, right, top = array_bounds(grid.shape[0], grid.shape[1], affine)
+    try:
+        target_crs = CRS.from_epsg(7850)
+        target_transform, width, height = calculate_default_transform(
+            source_crs, target_crs, grid.shape[1], grid.shape[0],
+            left, bottom, right, top,
+        )
+    except (CRSError, RasterioError, ValueError) as exc:
+        raise ValueError("Unable to reproject the DEM into a metric WA grid.") from exc
+    _check_shape(height, width)
+    source = np.where(valid, grid, np.nan).astype(np.float32)
+    projected = np.full((height, width), np.nan, dtype=np.float32)
+    try:
+        reproject(
+            source=source,
+            destination=projected,
+            src_transform=affine,
+            src_crs=source_crs,
+            src_nodata=np.nan,
+            dst_transform=target_transform,
+            dst_crs=target_crs,
+            dst_nodata=np.nan,
+            resampling=Resampling.bilinear,
+        )
+    except (CRSError, RasterioError, ValueError) as exc:
+        raise ValueError("Unable to reproject the DEM into a metric WA grid.") from exc
+    projected_valid = np.isfinite(projected)
+    if not projected_valid.any():
+        raise ValueError("The DEM could not be reprojected to a metric grid.")
+    return (
+        projected.astype(float),
+        projected_valid,
+        (target_transform.a, target_transform.b, target_transform.c,
+         target_transform.d, target_transform.e, target_transform.f),
+    )
 
 
 def _neighbors(row: int, col: int, shape: tuple[int, int]):
@@ -209,11 +267,13 @@ def extract_dem(
         raise ValueError("DEM must be nonempty and no larger than 5 MB.")
     suffix = PurePath(filename).suffix.lower()
     if suffix == ".asc":
-        grid, valid, (a, b, x0, d, e, y0) = _read_ascii(content, epsg)
+        grid, valid, transform, source_crs = _read_ascii(content, epsg)
     elif suffix in (".tif", ".tiff"):
-        grid, valid, (a, b, x0, d, e, y0) = _read_tiff(content)
+        grid, valid, transform, source_crs = _read_tiff(content, epsg)
     else:
         raise ValueError("Upload an ESRI ASCII grid or GeoTIFF (.asc, .tif, .tiff).")
+    grid, valid, transform = _project_to_metric(grid, valid, transform, source_crs)
+    a, b, x0, d, e, y0 = transform
     if not valid.any():
         raise ValueError("DEM contains no valid elevation cells.")
     if not math.isfinite(base_slice_pct) or not 1 <= base_slice_pct <= 50:

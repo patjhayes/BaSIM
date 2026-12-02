@@ -16,6 +16,7 @@ from src.api.legal import router as legal_router
 from src.api.routes.analyses import router as analyses_router
 from src.api.routes.basin import router as basin_router
 from src.api.routes.jobs import router as jobs_router
+from src.api.routes.spatial import router as spatial_router
 
 
 app = FastAPI(
@@ -46,6 +47,7 @@ app.include_router(billing_router, prefix="/api/billing")
 app.include_router(legal_router)
 app.include_router(analyses_router)
 app.include_router(basin_router)
+app.include_router(spatial_router)
 app.include_router(jobs_router)
 
 

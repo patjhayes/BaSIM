@@ -82,15 +82,18 @@ def test_pca_centroid_and_angle_use_rotated_geotiff_transform():
     assert extracted["aspect_ratio"] == pytest.approx(21.2 / 11.2, rel=0.01)
 
 
-def test_ascii_requires_metric_epsg_and_respects_nodata():
+def test_ascii_requires_epsg_reprojects_geographic_grid_and_respects_nodata():
     content = (b"ncols 3\nnrows 3\nxllcorner 500000\nyllcorner 6500000\n"
                b"cellsize 1\nNODATA_value -9999\n2 2 2\n2 0 2\n2 2 -9999\n")
     with pytest.raises(ValueError, match="EPSG"):
         extract_dem("grid.asc", content)
-    with pytest.raises(ValueError, match="projected metric"):
-        extract_dem("grid.asc", content, epsg=4326)
-    with pytest.raises(ValueError, match="metres"):
-        extract_dem("grid.asc", content, epsg=2263)
+    geographic = (b"ncols 3\nnrows 3\nxllcorner 115.8\nyllcorner -32.0\n"
+                  b"cellsize 0.001\nNODATA_value -9999\n2 2 2\n2 0 2\n2 2 -9999\n")
+    projected = extract_dem(
+        "grid.asc", geographic, crest_elevation_m_ahd=4, epsg=4326, base_slice_pct=50,
+    )
+    assert 300_000 < projected["centroid_x"] < 700_000
+    assert 6_000_000 < projected["centroid_y"] < 7_000_000
     extracted = extract_dem("grid.asc", content, epsg=7850, crest_elevation_m_ahd=4, base_slice_pct=50)
     assert extracted["stage_storage"][-1]["area_m2"] == 8
     assert extracted["max_volume_m3"] == 18
@@ -184,10 +187,20 @@ def test_invalid_base_slice_percentage_is_rejected(percentage):
         extract_dem("grid.asc", content, epsg=7850, base_slice_pct=percentage)
 
 
-@pytest.mark.parametrize("crs", ["EPSG:4326", None])
-def test_nonprojected_or_missing_tiff_crs_is_rejected(crs):
-    with pytest.raises(ValueError, match="projected metric"):
-        extract_dem("basin.tiff", _trapezoid_tiff(crs=crs), 11.5)
+def test_geographic_tiff_is_reprojected_to_metric_grid():
+    geographic_transform = from_origin(115.8, -31.9, 0.00001, 0.00001)
+    result = extract_dem(
+        "basin.tiff",
+        _trapezoid_tiff(transform=geographic_transform, crs="EPSG:4326"),
+        11.5,
+    )
+    assert 300_000 < result["centroid_x"] < 700_000
+    assert 6_000_000 < result["centroid_y"] < 7_000_000
+
+
+def test_missing_tiff_crs_requires_user_selection():
+    with pytest.raises(ValueError, match="no embedded CRS"):
+        extract_dem("basin.tiff", _trapezoid_tiff(crs=None), 11.5)
 
 
 @pytest.mark.parametrize("content", [

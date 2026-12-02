@@ -11,6 +11,11 @@ from src.soakhydro.hydraulics.dem_extractor import MAX_BYTES
 
 MAX_DEM_REQUEST_BYTES = MAX_BYTES + 64 * 1024
 REPLAY_CHUNK_BYTES = 64 * 1024
+DEM_UPLOAD_PATHS = {
+    "/api/basin/extract-dem",
+    "/api/spatial/dem-overlay",
+    "/api/spatial/sample-profile",
+}
 
 
 class DemUploadLimitMiddleware:
@@ -19,7 +24,7 @@ class DemUploadLimitMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (scope["type"] != "http" or scope["method"] != "POST"
-                or scope["path"].rstrip("/") != "/api/basin/extract-dem"):
+                or scope["path"].rstrip("/") not in DEM_UPLOAD_PATHS):
             await self.app(scope, receive, send)
             return
 

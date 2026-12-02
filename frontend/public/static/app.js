@@ -172,6 +172,14 @@
     let demFile = null;
     let demRevision = 0;
     let demRefreshTimer = null;
+    let demMapOverlay = null;
+    let demMapOverlayFile = null;
+    let demMapOverlayPendingFile = null;
+    let profileChart = null;
+    let profileDrawing = false;
+    let profilePoints = [];
+    let profileLine = null;
+    let profilePointLayers = [];
 
     function showDemWarnings(warnings) {
       const list = document.getElementById("dem-warning-list");
@@ -309,6 +317,7 @@
       const file = document.getElementById("dem-file").files[0];
       if (demFile && file !== demFile) document.getElementById("dem-crest").value = "";
       demFile = file;
+      clearDemMapOverlay();
       invalidateDem(true);
       extractSelectedDem();
     }
@@ -347,6 +356,58 @@
       document.getElementById("dem-crest-value").textContent = Number(slider.value).toFixed(2);
       slider.disabled = resultsLocked;
       document.getElementById("dem-base-slider").disabled = resultsLocked;
+    }
+
+    function clearDemMapOverlay() {
+      if (demMapOverlay) map.removeLayer(demMapOverlay);
+      demMapOverlay = null;
+      demMapOverlayFile = null;
+      demMapOverlayPendingFile = null;
+      document.getElementById("map-elevation-source").textContent =
+        "Elevation source: DPIRD 2 m contours";
+      document.getElementById("dem-map-status").textContent = "";
+    }
+
+    function setDemMapOpacity(value) {
+      const opacity = Math.max(0, Math.min(100, Number(value))) / 100;
+      document.getElementById("dem-map-opacity-value").textContent = `${Math.round(opacity * 100)}%`;
+      if (demMapOverlay) demMapOverlay.setOpacity(opacity);
+    }
+
+    async function addDemMapOverlay(file, epsg) {
+      if (!file || demMapOverlayFile === file || demMapOverlayPendingFile === file) return;
+      demMapOverlayPendingFile = file;
+      const status = document.getElementById("dem-map-status");
+      status.textContent = "Preparing georeferenced map overlay…";
+      const form = new FormData();
+      form.append("file", file);
+      if (epsg) form.append("epsg", epsg);
+      try {
+        const response = await fetch(apiUrl("/api/spatial/dem-overlay"), {
+          method: "POST", headers: await authHeaders(), body: form,
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(typeof payload.detail === "string"
+          ? payload.detail : `DEM map overlay failed (HTTP ${response.status}).`);
+        if (file !== demFile) return;
+        if (demMapOverlay) map.removeLayer(demMapOverlay);
+        const bounds = L.latLngBounds(payload.bounds_wgs84);
+        demMapOverlay = L.imageOverlay(payload.overlay_url, bounds, {
+          opacity: Number(document.getElementById("dem-map-opacity").value) / 100,
+          crossOrigin: true,
+        }).addTo(map);
+        demMapOverlayFile = file;
+        map.fitBounds(bounds, { padding: [20, 20], maxZoom: 18 });
+        const resolution = Number(payload.resolution_m);
+        const resolutionLabel = Number.isFinite(resolution) ? `${resolution.toFixed(1)}m` : "unknown resolution";
+        document.getElementById("map-elevation-source").textContent = `Elevation source: User DEM (${resolutionLabel})`;
+        status.textContent =
+          `Map overlay ready (${payload.crs}, ${resolutionLabel}). Elevation range ${payload.min_elev_mAHD.toFixed(2)}–${payload.max_elev_mAHD.toFixed(2)} m; source vertical datum is not inferred, so confirm it is mAHD before use.`;
+      } catch (error) {
+        if (file === demFile) status.textContent = error.message;
+      } finally {
+        if (demMapOverlayPendingFile === file) demMapOverlayPendingFile = null;
+      }
     }
 
     async function extractSelectedDem() {
@@ -390,6 +451,7 @@
         demPreview = payload.preview;
         showDemWarnings(payload.warnings || []);
         updateDemControls(payload);
+        addDemMapOverlay(file, epsg);
         const summary = document.getElementById("dem-summary");
         summary.textContent =
           `Zmin ${payload.z_min.toFixed(2)} m AHD | Crest ${payload.z_crest.toFixed(2)} m AHD | ` +
@@ -658,10 +720,24 @@
 
     // ── Map setup ───────────────────────────────────────────────────────────
     const map = L.map("map").setView([-31.9505, 115.8605], 11);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "&copy; OpenStreetMap contributors",
-    }).addTo(map);
+    const mapAttribution = [
+      "Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.",
+      "Groundwater: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.",
+      "Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
+      "&copy; OpenStreetMap contributors &bull; &copy; CARTO",
+    ].join(" ");
+    const aerialLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: mapAttribution },
+    ).addTo(map);
+    const lightLayer = L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+      { maxZoom: 20, subdomains: "abcd", attribution: mapAttribution },
+    );
+    const streetLayer = L.tileLayer(
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      { maxZoom: 19, attribution: mapAttribution },
+    );
 
     // WA soil-landscape mapping (WA Soil Group), Dept. of Primary Industries and
     // Regional Development (DPIRD-076), served via the SLIP public WMS.
@@ -680,26 +756,259 @@
       },
     );
 
-    const SoilLayerToggle = L.Control.extend({
+    const DPIRD_QUERY_URL =
+      "https://public-services.slip.wa.gov.au/public/rest/services/SLIP_Public_Services/Terrain/MapServer/0/query";
+    const contourLayer = L.geoJSON(null, {
+      style: { color: "#a77a45", weight: 1.2, opacity: 0.78 },
+      onEachFeature: (feature, layer) => {
+        const elevation = feature.properties && feature.properties.elevation_m;
+        if (Number.isFinite(Number(elevation))) {
+          layer.bindTooltip(`${Number(elevation).toFixed(0)} mAHD`, {
+            sticky: true, direction: "center", className: "contour-elevation-label",
+          });
+        }
+      },
+    });
+    const DWER_EXPORT_URL =
+      "https://public-services.slip.wa.gov.au/public/rest/services/SLIP_Public_Services/Environment/MapServer/export";
+    const WaterTableExportLayer = L.GridLayer.extend({
+      createTile: function (coords, done) {
+        const tile = L.DomUtil.create("img", "leaflet-tile");
+        const size = this.getTileSize();
+        const northwest = map.unproject([coords.x * size.x, coords.y * size.y], coords.z);
+        const southeast = map.unproject([(coords.x + 1) * size.x, (coords.y + 1) * size.y], coords.z);
+        const params = new URLSearchParams({
+          bbox: `${northwest.lng},${southeast.lat},${southeast.lng},${northwest.lat}`,
+          bboxSR: "4326", imageSR: "3857", size: `${size.x},${size.y}`,
+          format: "png32", transparent: "true", layers: "show:74", f: "image",
+        });
+        tile.alt = "";
+        tile.onload = () => done(null, tile);
+        tile.onerror = error => done(error, tile);
+        tile.src = `${DWER_EXPORT_URL}?${params}`;
+        return tile;
+      },
+    });
+    const groundwaterLayer = new WaterTableExportLayer({
+      tileSize: 256, opacity: 0.62, updateWhenIdle: true,
+    });
+    const baseLayers = {
+      "Aerial — Esri World Imagery": aerialLayer,
+      "Light — CartoDB Positron": lightLayer,
+      "Street — OpenStreetMap": streetLayer,
+    };
+    const overlayLayers = {
+      "DPIRD 2 m contours (zoom 14+)": contourLayer,
+      "DWER 2019 max water table": groundwaterLayer,
+      "WA Soil Type": soilLayer,
+    };
+    L.control.layers(baseLayers, overlayLayers, { collapsed: true }).addTo(map);
+
+    let contourRequest = null;
+    let contourRequestId = 0;
+    let contourRefreshTimer = null;
+    let contoursVisible = false;
+    async function refreshDpirdContours() {
+      if (!contoursVisible || map.getZoom() < 14) {
+        if (contourRequest) contourRequest.abort();
+        contourRequestId += 1;
+        contourLayer.clearLayers();
+        return;
+      }
+      if (contourRequest) contourRequest.abort();
+      contourRequest = new AbortController();
+      const requestId = ++contourRequestId;
+      const bounds = map.getBounds();
+      const params = new URLSearchParams({
+        where: "1=1",
+        geometry: `${bounds.getWest()},${bounds.getSouth()},${bounds.getEast()},${bounds.getNorth()}`,
+        geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326",
+        outFields: "elevation_m", returnGeometry: "true", resultRecordCount: "2000",
+        f: "geojson",
+      });
+      try {
+        const response = await fetch(`${DPIRD_QUERY_URL}?${params}`, { signal: contourRequest.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (requestId !== contourRequestId) return;
+        contourLayer.clearLayers();
+        contourLayer.addData(data);
+      } catch (error) {
+        if (error.name !== "AbortError") console.warn("Unable to load DPIRD contours", error);
+      }
+    }
+    function scheduleDpirdContours() {
+      clearTimeout(contourRefreshTimer);
+      contourRefreshTimer = setTimeout(refreshDpirdContours, 220);
+    }
+    map.on("overlayadd", event => {
+      if (event.layer === contourLayer) {
+        contoursVisible = true;
+        scheduleDpirdContours();
+      }
+    });
+    map.on("overlayremove", event => {
+      if (event.layer === contourLayer) {
+        contoursVisible = false;
+        contourLayer.clearLayers();
+        if (contourRequest) contourRequest.abort();
+      }
+    });
+    map.on("moveend zoomend", scheduleDpirdContours);
+
+    function clearProfileDrawing() {
+      if (profileLine) map.removeLayer(profileLine);
+      profilePointLayers.forEach(pointLayer => map.removeLayer(pointLayer));
+      profileLine = null;
+      profilePointLayers = [];
+      profilePoints = [];
+    }
+
+    function setProfileDrawingState(active) {
+      profileDrawing = active;
+      const drawButton = document.getElementById("draw-profile-line");
+      const finishButton = document.getElementById("finish-profile-line");
+      const cancelButton = document.getElementById("cancel-profile-line");
+      drawButton.textContent = active ? "Drawing profile…" : "Draw Profile Line";
+      drawButton.disabled = active;
+      finishButton.disabled = !active;
+      cancelButton.disabled = !active;
+      document.getElementById("profile-status").textContent = active
+        ? "Click the map to add profile vertices, then select Finish."
+        : "";
+    }
+
+    function startProfileDrawing() {
+      clearProfileDrawing();
+      if (profileChart) {
+        profileChart.destroy();
+        profileChart = null;
+      }
+      document.getElementById("profile-panel").hidden = false;
+      document.getElementById("profile-clearance").textContent = "";
+      document.getElementById("profile-source-note").textContent = "";
+      setProfileDrawingState(true);
+    }
+
+    function cancelProfileDrawing() {
+      setProfileDrawingState(false);
+      clearProfileDrawing();
+      document.getElementById("profile-status").textContent = "Profile drawing cancelled.";
+    }
+
+    function renderProfile(payload) {
+      const samples = payload.samples || [];
+      const canvas = document.getElementById("profile-canvas");
+      if (profileChart) profileChart.destroy();
+      profileChart = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels: samples.map(point => (point.distance_m / 1000).toFixed(2)),
+          datasets: [
+            {
+              label: "Ground surface (mAHD)", data: samples.map(point => point.ground_surface_mAHD),
+              borderColor: "#4b7752", backgroundColor: "rgba(75,119,82,.12)",
+              pointRadius: 0, spanGaps: false, tension: 0.12,
+            },
+            {
+              label: "DWER 2019 max water table (mAHD)",
+              data: samples.map(point => point.groundwater_2019_max_mAHD),
+              borderColor: "#2578a7", backgroundColor: "rgba(37,120,167,.18)",
+              pointRadius: 0, spanGaps: false, tension: 0.12, fill: { target: "-1" },
+            },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { intersect: false, mode: "index" },
+          scales: {
+            x: { title: { display: true, text: "Distance along profile (km)" } },
+            y: { title: { display: true, text: "Elevation (mAHD)" } },
+          },
+        },
+      });
+      const groundwaterValues = samples
+        .map(point => point.groundwater_2019_max_mAHD)
+        .filter(Number.isFinite);
+      let invert = NaN;
+      let invertError = "";
+      if (document.getElementById("inp-geometry-mode").value === "trapezoidal") {
+        invert = Number(document.getElementById("inp-surface-lvl").value);
+      } else {
+        try {
+          invert = activeStageGeometry().invert;
+        } catch (error) {
+          invertError = error.message;
+        }
+      }
+      const clearanceElement = document.getElementById("profile-clearance");
+      if (!Number.isFinite(invert)) {
+        clearanceElement.textContent = `Basin invert is unavailable${invertError ? `: ${invertError}` : "."}`;
+      } else if (groundwaterValues.length) {
+        const clearance = invert - Math.max(...groundwaterValues);
+        clearanceElement.textContent = clearance >= 0
+          ? `Minimum clearance (basin invert − 2019 max groundwater): ${clearance.toFixed(2)} m`
+          : `2019 max groundwater is ${Math.abs(clearance).toFixed(2)} m above the basin invert.`;
+      } else {
+        clearanceElement.textContent = "Basin invert − 2019 max groundwater: outside dataset coverage.";
+      }
+      const sources = [...new Set(samples.map(point => point.ground_surface_source).filter(Boolean))];
+      document.getElementById("map-elevation-source").textContent =
+        sources.includes("user_dem") ? "Elevation source: User DEM"
+          : sources.includes("dpird_contour_interpolation") ? "Elevation source: DPIRD 2 m contours"
+            : "Elevation source: outside dataset coverage";
+      document.getElementById("profile-source-note").textContent = [
+        payload.ground_surface_note,
+        payload.groundwater_note,
+        payload.outside_ground_surface_coverage ? "Ground surface: outside dataset coverage." : "",
+        payload.outside_groundwater_coverage ? "Groundwater: outside dataset coverage." : "",
+      ].filter(Boolean).join(" ");
+      document.getElementById("profile-status").textContent = `Profile sampled at ${samples.length} points.`;
+    }
+
+    async function finishProfileDrawing() {
+      if (profilePoints.length < 2) {
+        document.getElementById("profile-status").textContent = "Add at least two vertices to create a profile.";
+        return;
+      }
+      const form = new FormData();
+      form.append("points", JSON.stringify(profilePoints.map(point => [point.lng, point.lat])));
+      if (demFile) {
+        form.append("file", demFile);
+        const epsg = document.getElementById("dem-epsg").value.trim();
+        if (epsg) form.append("epsg", epsg);
+      }
+      setProfileDrawingState(false);
+      document.getElementById("profile-status").textContent = "Sampling terrain and groundwater…";
+      try {
+        const response = await fetch(apiUrl("/api/spatial/sample-profile"), {
+          method: "POST", headers: await authHeaders(), body: form,
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(typeof payload.detail === "string"
+          ? payload.detail : `Profile sampling failed (HTTP ${response.status}).`);
+        renderProfile(payload);
+      } catch (error) {
+        document.getElementById("profile-status").textContent = error.message;
+      }
+    }
+
+    const ProfileMapControl = L.Control.extend({
       options: { position: "topright" },
       onAdd: function () {
-        const container = L.DomUtil.create("div", "leaflet-bar soil-layer-toggle");
-        container.style.cssText = "background:#fff;padding:.4rem .6rem;font-size:.78rem;cursor:pointer;user-select:none;line-height:1.3";
-        container.innerHTML = '<label style="cursor:pointer;display:flex;align-items:center;gap:.4rem;margin:0">' +
-          '<input type="checkbox" id="inp-soil-layer-toggle" style="margin:0" /> WA Soil Type</label>';
-        L.DomEvent.disableClickPropagation(container);
+        const container = L.DomUtil.create("div", "leaflet-bar profile-map-control");
+        container.innerHTML =
+          '<button type="button" id="draw-profile-line">Draw Profile Line</button>' +
+          '<button type="button" id="finish-profile-line" disabled>Finish</button>' +
+          '<button type="button" id="cancel-profile-line" disabled>Cancel</button>' +
+          '<span id="map-elevation-source" class="map-source-badge">Elevation source: DPIRD 2 m contours</span>';
+        container.querySelector("#draw-profile-line").addEventListener("click", startProfileDrawing);
+        container.querySelector("#finish-profile-line").addEventListener("click", finishProfileDrawing);
+        container.querySelector("#cancel-profile-line").addEventListener("click", cancelProfileDrawing);
         return container;
       },
     });
-    map.addControl(new SoilLayerToggle());
-
-    document.getElementById("inp-soil-layer-toggle").addEventListener("change", (e) => {
-      if (e.target.checked) {
-        soilLayer.addTo(map);
-      } else {
-        map.removeLayer(soilLayer);
-      }
-    });
+    map.addControl(new ProfileMapControl());
 
     let soilInfoRequest = null;
     let soilInfoRequestId = 0;
@@ -746,6 +1055,21 @@
     });
 
     map.on("click", (e) => {
+      if (profileDrawing) {
+        if (profilePoints.length >= 20) {
+          document.getElementById("profile-status").textContent = "A profile can contain no more than 20 vertices.";
+          return;
+        }
+        profilePoints.push(e.latlng);
+        profilePointLayers.push(L.circleMarker(e.latlng, {
+          radius: 4, color: "#b54437", fillOpacity: 0.9,
+        }).addTo(map));
+        if (!profileLine) profileLine = L.polyline(profilePoints, { color: "#b54437", weight: 2 }).addTo(map);
+        else profileLine.setLatLngs(profilePoints);
+        document.getElementById("profile-status").textContent =
+          `${profilePoints.length} profile point${profilePoints.length === 1 ? "" : "s"} added.`;
+        return;
+      }
       if (resultsLocked) return;
       marker.setLatLng(e.latlng);
       document.getElementById("inp-lat").value = e.latlng.lat.toFixed(5);
@@ -2706,6 +3030,7 @@ function generateReport() {
         kv("Maximum storage", `${capacity.toFixed(2)} m³`);
     }
     if (stageGeometry && document.getElementById("inp-geometry-mode").value === "dem" && demExtraction) {
+        para("DEM elevations retain the vertical datum supplied in the file; confirm that it is mAHD before interpreting reported elevations.");
         const warnings = [...(demExtraction.warnings || [])];
         if (demExtraction.z_crest > demExtraction.spill_elevation_m_ahd) {
             warnings.push(`Crest exceeds the connected spill elevation (${demExtraction.spill_elevation_m_ahd.toFixed(2)} m AHD); external terrain may be included.`);
@@ -2852,6 +3177,11 @@ function generateReport() {
             );
         }
     }
+
+    heading("Data Sources & Attributions", 11, 5);
+    para("Topography: DPIRD 2 Metre Contours © State of Western Australia (Department of Primary Industries and Regional Development), CC BY 4.0.");
+    para("Groundwater: Gnangara–Jandakot Water Table Elevation (2019 Max, DWER-102) © State of Western Australia (Department of Water and Environmental Regulation), CC BY 4.0.");
+    para("Aerial Imagery: Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.");
 
     // Footer page numbers
     const pageCount = doc.internal.getNumberOfPages();

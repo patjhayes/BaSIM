@@ -8,17 +8,58 @@ export function installBrowserShims() {
     auth: { getSession: async () => ({ data: { session: { access_token: "test-token" } } }) },
   }) };
   const map = {
-    setView() { return this; }, on() { return this; }, removeLayer() {},
+    handlers: {},
+    options: { crs: { project: value => value } },
+    setView() { return this; },
+    on(events, callback) {
+      events.split(/\s+/).forEach(event => { (this.handlers[event] ||= []).push(callback); });
+      return this;
+    },
+    trigger(event, payload) { (this.handlers[event] || []).forEach(callback => callback(payload)); },
+    removeLayer() {},
     getZoom() { return 11; },
     addControl(control) { document.getElementById("map").appendChild(control.onAdd()); },
+    unproject() { return { lat: 0, lng: 0 }; }, fitBounds() {}, getBounds() {
+      return { getWest: () => 115, getEast: () => 116, getSouth: () => -32, getNorth: () => -31 };
+    },
   };
-  const layer = () => ({ addTo() { return this; }, on() { return this; } });
-  const tileLayer = () => layer();
+  window.__map = map;
+  const layer = () => ({
+    addTo() { return this; }, on() { return this; }, setOpacity() { return this; },
+    clearLayers() { return this; }, addData() { return this; }, bindTooltip() { return this; },
+    setLatLngs() { return this; },
+  });
+  const tileLayer = (url, options = {}) => {
+    if (options.attribution && !document.querySelector(".leaflet-control-attribution")) {
+      const attribution = document.createElement("div");
+      attribution.className = "leaflet-control-attribution";
+      attribution.innerHTML = options.attribution;
+      document.getElementById("map").appendChild(attribution);
+    }
+    return layer();
+  };
   tileLayer.wms = () => layer();
+  const controlLayers = (baseLayers, overlays) => ({
+    addTo() {
+      const control = document.createElement("div");
+      control.className = "leaflet-control-layers";
+      control.textContent = [...Object.keys(baseLayers), ...Object.keys(overlays)].join(" ");
+      document.getElementById("map").appendChild(control);
+      return this;
+    },
+  });
   window.L = {
     map: () => map, tileLayer,
+    control: { layers: controlLayers },
     marker: () => ({ ...layer(), getLatLng: () => ({ lat: -31.9505, lng: 115.8605 }), setLatLng() {} }),
     geoJSON: () => layer(),
+    GridLayer: { extend: () => class { constructor(options) { this.options = options; } getTileSize() {
+      const size = this.options.tileSize || 256; return { x: size, y: size };
+    } addTo() { return this; } } },
+    imageOverlay: () => layer(),
+    latLngBounds: bounds => bounds,
+    circleMarker: () => layer(),
+    polyline: () => layer(),
     Control: { extend: (definition) => class { onAdd() { return definition.onAdd(); } } },
     DomUtil: { create: (tag, className) => {
       const el = document.createElement(tag); el.className = className; return el;

@@ -38,7 +38,7 @@
   <script src="/static/basim-section.js?v=6"></script>
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=20" />
+  <link rel="stylesheet" href="/static/style.css?v=21" />
 </head>
 <body>
 
@@ -225,7 +225,14 @@
         </div>
         <div id="dem-geometry" style="display:none">
           <p style="font-size:.75rem;color:var(--muted)">Upload a projected metric GeoTIFF or ASCII grid. ASCII grids require an EPSG code. Maximum 5 MB and 500 × 500 cells.</p>
-          <div class="field"><label for="dem-epsg">ASCII grid EPSG code</label><input id="dem-epsg" type="number" min="1" step="1" placeholder="e.g. 7850" oninput="invalidateDem()"></div>
+          <div class="field"><label for="dem-epsg">DEM CRS (used when the file has no embedded CRS)</label>
+            <select id="dem-epsg" onchange="invalidateDem()">
+              <option value="7850" selected>EPSG:7850 — GDA2020 / MGA zone 50</option>
+              <option value="28350">EPSG:28350 — GDA94 / MGA zone 50</option>
+              <option value="4326">EPSG:4326 — WGS 84 longitude / latitude</option>
+            </select>
+            <small>Geographic grids are reprojected to metric coordinates for basin geometry calculations.</small>
+          </div>
           <div class="field"><label for="dem-crest">Crest elevation (m AHD, optional)</label><input id="dem-crest" type="number" step="any" placeholder="Auto-detected spill elevation" oninput="invalidateDem()" onchange="extractSelectedDem()"></div>
           <div id="dem-drop" class="dem-drop" ondragover="demDragOver(event)" ondrop="demDrop(event)">
             <label for="dem-file">Choose or drop a .tif, .tiff, or .asc file</label>
@@ -233,6 +240,10 @@
           </div>
           <button type="button" class="btn btn-outline btn-sm" onclick="extractSelectedDem()">Extract / refresh DEM</button>
           <p id="dem-status" role="status" style="font-size:.75rem"></p>
+          <p id="dem-map-status" role="status" style="font-size:.75rem"></p>
+          <div class="field"><label for="dem-map-opacity">Map overlay opacity: <output id="dem-map-opacity-value">70%</output></label>
+            <input id="dem-map-opacity" type="range" min="0" max="100" step="5" value="70" oninput="setDemMapOpacity(this.value)">
+          </div>
           <div id="dem-summary" style="font-size:.75rem"></div>
         </div>
         <div class="row" id="trapezoidal-slope">
@@ -422,6 +433,13 @@
     <div id="map"></div>
 
     <div class="results-area" id="results-area">
+      <div class="card profile-panel" id="profile-panel" hidden>
+        <h3>Terrain and groundwater cross-section</h3>
+        <p id="profile-status" role="status"></p>
+        <div id="profile-chart-wrap"><canvas id="profile-canvas"></canvas></div>
+        <p id="profile-clearance" class="profile-clearance"></p>
+        <p id="profile-source-note" class="profile-source-note"></p>
+      </div>
 
       <!-- ── Design Preview (always visible, live-updating 2D section + plan) ── -->
       <div class="card design-preview-card" id="design-preview-card">
@@ -652,6 +670,6 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=38"></script>
+<script src="/static/app.js?v=39"></script>
 </body>
 </html>
