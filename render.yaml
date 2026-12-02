@@ -10,17 +10,11 @@ services:
       - key: PYTHON_VERSION
         value: 3.10.11
       - key: CELERY_BROKER_URL
-        fromService:
-          type: redis
-          name: basim-redis
-          property: connectionString
+        value: redis://red-dc7msju8bjmc7384g7b0:6379
       - key: REDIS_URL
-        fromService:
-          type: redis
-          name: basim-redis
-          property: connectionString
+        value: redis://red-dc7msju8bjmc7384g7b0:6379
       - key: JOB_TTL_SECONDS
-        value: "86400"
+        value: "1800"
       - key: BASIM_FRONTEND_URL
         value: https://basim.innealta.com.au
       - key: STRIPE_API_KEY
@@ -66,25 +60,14 @@ services:
       - key: PYTHON_VERSION
         value: 3.10.11
       - key: CELERY_BROKER_URL
-        fromService:
-          type: redis
-          name: basim-redis
-          property: connectionString
+        value: redis://red-dc7msju8bjmc7384g7b0:6379
       - key: REDIS_URL
-        fromService:
-          type: redis
-          name: basim-redis
-          property: connectionString
+        value: redis://red-dc7msju8bjmc7384g7b0:6379
       - key: JOB_TTL_SECONDS
-        value: "86400"
+        value: "1800"
       - key: CELERY_CONCURRENCY
         value: "2"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-
-  # Redis Broker
-  - type: redis
-    name: basim-redis
-    ipAllowList: []
