@@ -165,3 +165,12 @@ def test_first_flush_rejects_missing_ensemble_and_external_hydrographs(monkeypat
         run_design_analysis({**request, "first_flush_calculation": True})
     with pytest.raises(ValueError, match="requires generated ARR rainfall"):
         run_design_analysis({**request, "first_flush_calculation": True, "external_hydrographs": [{}]})
+
+
+def test_first_flush_with_one_hour_main_design():
+    request = _fixture("design_request.json")
+    result = run_design_analysis({**request, "durations_minutes": [60], "first_flush_calculation": True})
+    assert set(result["basin_routing_depths"]) == {60}
+    assert result["first_flush"]["duration_minutes"] == 60
+    assert result["first_flush"]["peak_water_level_m_ahd"] >= request["surface_level_m_ahd"]
+    assert result["first_flush"]["total_infiltration_m3"] >= 0

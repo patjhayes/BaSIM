@@ -168,9 +168,9 @@ describe("primary clogging", () => {
     expect(body.basin_use_clogged_layer).toBe(false);
     expect(body.clogging_mode).toBe("uniform");
     expect(el("run-condition-badge").textContent).toContain("Clean Soil");
-    expect(el("design-summary").textContent).toContain("No sizing recommendation was calculated.");
-    expect(el("design-summary").textContent).toContain("performance for the basin geometry you entered.");
-    expect(el("design-summary").textContent).not.toContain("No basin design available.");
+    expect(el("design-summary")).toBeNull();
+    expect(el("climate-scenario-badge").textContent).toContain("Historical");
+    expect(el("tab-design").textContent).not.toContain("sizing recommendation");
     expect(el("table-results-summary").textContent).toContain("42.00");
     expect(el("table-results-summary").textContent).toContain("0.800");
     expect(el("table-results-summary").textContent).toContain("0.200");
@@ -224,6 +224,32 @@ describe("primary clogging", () => {
 });
 
 describe("initial conditions and results", () => {
+  it("uses a visible one-hour main duration when first flush is enabled without selected durations", async () => {
+    app.close();
+    app = await createApp({ designResult: { ...designResult, first_flush: {
+      pattern_rank: 7, peak_water_level_m_ahd: 10.321,
+      peak_depth_m: 0.321, total_infiltration_m3: 12.34, warnings: [],
+    } } });
+    user = userEvent.setup({ document: app.document });
+    setValue("inp-kh", 2);
+    for (const box of app.document.querySelectorAll("#duration-grid input:checked")) await user.click(box);
+    await user.click(el("inp-first-flush"));
+    const body = await run();
+    expect(body.first_flush_calculation).toBe(true);
+    expect(body.durations_minutes).toEqual([60]);
+    expect(app.document.querySelector('#duration-grid input[value="60"]').checked).toBe(true);
+    expect(el("first-flush-duration-notice").textContent).toContain("main design analysis");
+    expect(el("first-flush-summary").textContent).toContain("10.321 m AHD");
+    expect(el("first-flush-summary").textContent).toContain("12.34 m³");
+  });
+
+  it("requests a design duration when none is selected and first flush is off", async () => {
+    for (const box of app.document.querySelectorAll("#duration-grid input:checked")) await user.click(box);
+    await user.click(el("btn-run"));
+    expect(requests("design")).toHaveLength(0);
+    expect(app.alerts).toContain("Select at least one storm duration for the main design analysis.");
+  });
+
   it("runs and displays the separately selected first-flush event", async () => {
     app.close();
     app = await createApp({ designResult: {
@@ -237,6 +263,7 @@ describe("initial conditions and results", () => {
     await user.click(el("inp-first-flush"));
     const body = await run();
     expect(body.first_flush_calculation).toBe(true);
+    expect(body.durations_minutes).toEqual([30, 60]);
     expect(el("first-flush-summary").hidden).toBe(false);
     expect(el("first-flush-summary").textContent).toContain("pattern 7");
     expect(el("first-flush-summary").textContent).toContain("10.321 m AHD");

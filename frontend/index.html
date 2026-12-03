@@ -142,7 +142,7 @@
         <label for="inp-first-flush" style="display:block;font-size:.82rem">
           <input id="inp-first-flush" type="checkbox" /> First Flush Calculation
         </label>
-        <p style="font-size:.75rem;color:var(--muted);margin:.35rem 0 0">Separately route a 1 EY, 1-hour rainfall ensemble and select the fifth-highest peak-depth pattern. Available for generated rainfall only.</p>
+        <p style="font-size:.75rem;color:var(--muted);margin:.35rem 0 0">Separately route a 1 EY, 1-hour rainfall ensemble and select the fifth-highest peak-depth pattern.</p>
       </div>
       <div class="field">
         <label>AEP to analyse</label>
@@ -162,6 +162,7 @@
           <span class="dur-toggle" onclick="toggleAllDurations()" style="font-size:.72rem;cursor:pointer;color:var(--primary);text-decoration:underline">Select / Deselect All</span>
         </label>
         <div class="duration-grid" id="duration-grid"></div>
+        <small id="first-flush-duration-notice" role="status"></small>
       </div>
       <div class="row">
       </div>
@@ -550,7 +551,7 @@
 
         <!-- Design tab -->
         <div class="tab-panel active" id="tab-design">
-          <div id="design-summary"></div>
+          <div id="climate-scenario-badge"></div>
           <div id="first-flush-summary" hidden></div>
 
           <div class="results-table-container" style="margin-top: 1.5rem;">

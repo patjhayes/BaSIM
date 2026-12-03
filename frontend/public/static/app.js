@@ -1322,11 +1322,15 @@ function renderDurationGrid() {
   });
 }
 renderDurationGrid();
+document.getElementById("duration-grid").addEventListener("change", () => {
+  document.getElementById("first-flush-duration-notice").textContent = "";
+});
 
 function toggleAllDurations() {
   const boxes = document.querySelectorAll("#duration-grid input[type=checkbox]");
   const allChecked = Array.from(boxes).every((b) => b.checked);
   boxes.forEach((b) => (b.checked = !allChecked));
+  document.getElementById("first-flush-duration-notice").textContent = "";
 }
 
 function getSelectedDurations() {
@@ -1479,12 +1483,22 @@ async function runSimulation() {
     alert("Design groundwater level must be below the basin crest.");
     return;
   }
-  const btn = document.getElementById("btn-run");
-  btn.disabled = true;
-
   const aepSelect = document.getElementById("inp-aeps");
   const selectedAEPs = Array.from(aepSelect.selectedOptions).map((o) => parseFloat(o.value));
   const durations = getSelectedDurations();
+  if (!usingExternalHydrographs() && !durations.length) {
+    if (!document.getElementById("inp-first-flush").checked) {
+      alert("Select at least one storm duration for the main design analysis.");
+      return;
+    }
+    document.querySelector('#duration-grid input[value="60"]').checked = true;
+    durations.push(60);
+    document.getElementById("first-flush-duration-notice").textContent =
+      "No design duration was selected, so 1 hour was selected for the main design analysis. The 1 EY first-flush event is calculated separately.";
+  }
+  const btn = document.getElementById("btn-run");
+  btn.disabled = true;
+
   // Design AEP = smallest selected AEP (most rare); pattern rank = median (4)
   const designAep = Math.min(...selectedAEPs);
 
@@ -1687,8 +1701,6 @@ function primaryRunCondition(request) {
 function renderResults(data) {
   simulationData = data;
   const resultStructureType = data.structure_type || getStructureType();
-  const isBasin = resultStructureType === "basin";
-  const structureLabel = getStructureLabel(resultStructureType);
   updateResultTabLabels(resultStructureType);
   document.getElementById("placeholder").style.display = "none";
   document.getElementById("results-container").style.display = "block";
@@ -1699,92 +1711,13 @@ function renderResults(data) {
   // ── Warnings banner (pooling / overtopping) ───
   renderWarnings(data.warnings);
 
-  // ── Design summary ───
-  const ds = document.getElementById("design-summary");
-
   // Climate scenario badge
   const ccLabel = data.climate_scenario_label || "Historical";
   const isHistorical = ccLabel === "Historical";
   const ccBadgeColor = isHistorical ? "#6b7280" : "#2563eb";
-  const ccBadgeHTML = `<div style="margin-bottom:.5rem;font-size:.8rem;font-weight:600;color:${ccBadgeColor}">
+  document.getElementById("climate-scenario-badge").innerHTML = `<div style="margin-bottom:.5rem;font-size:.8rem;font-weight:600;color:${ccBadgeColor}">
     Climate Scenario: ${ccLabel}${isHistorical ? ' <span style=\"font-weight:400;color:#9ca3af\">(unadjusted)</span>' : ''}
   </div>`;
-
-  if (data.soakwell_design) {
-    const d = data.soakwell_design;
-    const modelName = data.selected_model || (data.soakwell_timeseries ? data.soakwell_timeseries.selected_model : "standard");
-    const modelReason = data.model_selection_reason || (data.soakwell_timeseries ? data.soakwell_timeseries.model_selection_reason : "");
-    let configHTML = "";
-    for (const [name, count] of Object.entries(d.configuration)) {
-      configHTML += `<span class="config-tag">${count} × ${name}</span>`;
-    }
-    // Check for spill
-    const spilled = data.soakwell_timeseries && data.soakwell_timeseries.spill_flag && data.soakwell_timeseries.spill_flag.some(f => f);
-    const spillBadge = spilled
-      ? `<div class="metric-card" style="border-color:#fca5a5;background:#fef2f2"><div class="value" style="color:#dc2626">SPILL</div><div class="label" style="color:#991b1b">${structureLabel} Overflows</div></div>`
-      : `<div class="metric-card" style="border-color:#86efac;background:#f0fdf4"><div class="value" style="color:#166534">OK</div><div class="label" style="color:#166534">No Overflow</div></div>`;
-    const configTitle = isBasin ? "Basin Geometry" : "Soakwell Configuration";
-    let configBlock = `<h4 style="margin-top:1rem;font-size:.85rem;color:var(--primary)">${configTitle}</h4><div class="config-list">`;
-    if (isBasin && data.basin_geometry) {
-      configBlock += `
-        <span class="config-tag">L = ${data.basin_geometry.base_length_m} m</span>
-        <span class="config-tag">W = ${data.basin_geometry.base_width_m} m</span>
-        <span class="config-tag">Slope 1:${data.basin_geometry.side_slope_ratio}</span>
-        <span class="config-tag">Max depth = ${data.basin_geometry.max_depth_m} m</span>
-      `;
-      if (data.basin_geometry.use_clogged_layer) {
-        configBlock += `
-          <span class="config-tag">Clogged layer ON</span>
-          <span class="config-tag">Kc = ${Number(data.basin_geometry.clogged_k_m_per_day || 0).toFixed(3)} m/day</span>
-          <span class="config-tag">zc = ${Number(data.basin_geometry.clogged_thickness_m || 0).toFixed(3)} m</span>
-        `;
-      }
-    } else {
-      configBlock += configHTML;
-    }
-    configBlock += `</div>`;
-
-    ds.innerHTML = `
-      ${ccBadgeHTML}
-      <div style="margin-bottom:.5rem;font-size:.8rem;color:#374151">
-        Routing model: <strong>${modelName}</strong>
-        ${modelReason ? `<div style="margin-top:.2rem;color:#6b7280">${modelReason}</div>` : ""}
-      </div>
-      <div class="design-grid" style="margin-top:.8rem">
-        <div class="metric-card">
-          <div class="value">${d.required_storage_m3.toFixed(2)}</div>
-          <div class="label">Required ${structureLabel} Storage (m³)</div>
-        </div>
-        <div class="metric-card">
-          <div class="value">${d.residual_storage_m3.toFixed(2)}</div>
-          <div class="label">Residual Storage (m³)</div>
-        </div>
-        <div class="metric-card">
-          <div class="value">${d.critical_duration_minutes}</div>
-          <div class="label">Critical Duration (min)</div>
-        </div>
-        <div class="metric-card">
-          <div class="value">${d.drain_time_hours.toFixed(1)}</div>
-          <div class="label">Drain Time (hrs)</div>
-        </div>
-        <div class="metric-card">
-          <div class="value">${d.infiltration_shortfall_m3.toFixed(2)}</div>
-          <div class="label">Infiltration Shortfall (m³)</div>
-        </div>
-        <div class="metric-card">
-          <div class="value">${d.aep}</div>
-          <div class="label">Design AEP</div>
-        </div>
-        ${spillBadge}
-      </div>
-      ${configBlock}
-    `;
-  } else {
-    const designStatus = isBasin
-      ? "No sizing recommendation was calculated. Results below show performance for the basin geometry you entered."
-      : `No sizing recommendation was calculated for this ${structureLabel.toLowerCase()}.`;
-    ds.innerHTML = `${ccBadgeHTML}<p style="color:var(--muted);padding:1rem">${designStatus}</p>`;
-  }
 
   const firstFlush = document.getElementById("first-flush-summary");
   firstFlush.replaceChildren();
