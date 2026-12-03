@@ -173,6 +173,26 @@ header nav a:hover { color: #fff; }
   box-shadow: 0 0 0 3px rgba(40,167,125,.15);
 }
 
+.field label.storm-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  margin-bottom: 0.3rem;
+  cursor: pointer;
+}
+
+.storm-choice span { flex: 1; min-width: 0; }
+.field .storm-choice input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
 .row { display: flex; gap: 0.5rem; }
 .row .field { flex: 1; }
 

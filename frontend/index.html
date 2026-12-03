@@ -117,10 +117,10 @@
     <!-- Storm settings -->
     <div class="card">
       <h3>🌧️ Storm Settings</h3>
-      <div class="field">
+      <div class="field" role="radiogroup" aria-label="Inflow source">
         <label>Inflow source</label>
-        <label style="display:block;font-size:.82rem"><input type="radio" name="inflow-source" value="generated" checked /> Generate runoff from ARR/BoM rainfall</label>
-        <label style="display:block;font-size:.82rem;margin-top:.3rem"><input type="radio" name="inflow-source" value="external" /> Route uploaded inflow hydrographs</label>
+        <label class="storm-choice"><span>Generate runoff from ARR/BoM rainfall</span><input type="radio" name="inflow-source" value="generated" checked /></label>
+        <label class="storm-choice"><span>Route uploaded inflow hydrographs</span><input type="radio" name="inflow-source" value="external" /></label>
       </div>
       <div id="external-hydrograph-input" hidden>
         <div class="field">
@@ -139,8 +139,8 @@
         <div id="external-hydrograph-status" style="font-size:.78rem;color:var(--muted)"></div>
       </div>
       <div class="field">
-        <label for="inp-first-flush" style="display:block;font-size:.82rem">
-          <input id="inp-first-flush" type="checkbox" /> First Flush Calculation
+        <label for="inp-first-flush" class="storm-choice">
+          <span>First Flush Calculation</span><input id="inp-first-flush" type="checkbox" />
         </label>
         <p style="font-size:.75rem;color:var(--muted);margin:.35rem 0 0">Separately route a 1 EY, 1-hour rainfall ensemble and select the fifth-highest peak-depth pattern.</p>
       </div>

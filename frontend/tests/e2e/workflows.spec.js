@@ -74,6 +74,33 @@ async function inputSlider(page, selector, value) {
   }, value);
 }
 
+test("storm choices align labels left and controls right at desktop and mobile widths", async ({ page }) => {
+  const { errors } = await setup(page);
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = await page.locator("label.storm-choice").evaluateAll(labels => labels.map(row => {
+      const text = row.querySelector("span").getBoundingClientRect();
+      const control = row.querySelector("input").getBoundingClientRect();
+      return { textRight: text.right, controlLeft: control.left, controlRight: control.right,
+        verticalDifference: Math.abs((text.top + text.height / 2) - (control.top + control.height / 2)) };
+    }));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.textRight).toBeLessThanOrEqual(row.controlLeft);
+      expect(row.verticalDifference).toBeLessThan(1);
+    }
+    const rightEdges = rows.map(row => row.controlRight);
+    expect(Math.max(...rightEdges) - Math.min(...rightEdges)).toBeLessThan(1);
+  }
+  await page.getByText("Route uploaded inflow hydrographs").click();
+  await expect(page.getByLabel("Route uploaded inflow hydrographs")).toBeChecked();
+  await expect(page.locator("#inp-first-flush")).toBeDisabled();
+  await page.getByText("Generate runoff from ARR/BoM rainfall").click();
+  await page.getByText("First Flush Calculation", { exact: true }).click();
+  await expect(page.locator("#inp-first-flush")).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test("DEM upload shows real canvas overlays, live slider values and non-blocking warnings", async ({ page }) => {
   const { calls, errors } = await setup(page);
   await page.getByLabel("DEM Upload").check();
