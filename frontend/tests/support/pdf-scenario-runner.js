@@ -55,6 +55,7 @@ if (scenario.dem) {
   Object.defineProperty(get("dem-file"), "files", {
     configurable: true, value: [new window.File(["test"], "basin.asc")],
   });
+  await window.demFileChanged();
   await window.extractSelectedDem();
   if (!get("dem-status").textContent.startsWith("DEM extracted.") &&
       !get("dem-status").textContent.startsWith("Warning:")) throw new Error(get("dem-status").textContent);
@@ -80,10 +81,14 @@ if (request.hydraulic_structures?.length) {
   get("inp-structures-enabled").checked = true;
   window._getBasimStructures().push(...request.hydraulic_structures);
 }
-document.querySelector('input[name="inflow-source"][value="external"]').checked = true;
-Object.defineProperty(get("inp-external-hydrographs"), "files", {
-  configurable: true, value: [new window.File(["0,0"], "event_120m.csv")],
-});
+if (request.external_hydrographs?.length) {
+  document.querySelector('input[name="inflow-source"][value="external"]').checked = true;
+  Object.defineProperty(get("inp-external-hydrographs"), "files", {
+    configurable: true, value: [new window.File(["0,0"], "event_120m.csv")],
+  });
+} else {
+  get("inp-first-flush").checked = !!request.first_flush_calculation;
+}
 await window.runSimulation();
 await window.runCloggingAnalysis();
 window.generateReport();

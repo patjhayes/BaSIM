@@ -15,6 +15,7 @@ from rasterio.transform import Affine, array_bounds
 from rasterio.warp import Resampling, calculate_default_transform, reproject
 from scipy.ndimage import binary_dilation, distance_transform_edt, label
 
+from .grid_crs import GridConfig, resolve_grid
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_DIMENSION = 500
@@ -46,11 +47,11 @@ def _check_shape(rows: int, columns: int) -> None:
         raise ValueError("DEM dimensions must be between 2×2 and 500×500 cells.")
 
 
-def _read_ascii(content: bytes, epsg: Optional[int]) -> tuple[np.ndarray, np.ndarray, tuple[float, ...], CRS]:
+def _read_ascii(content: bytes, epsg: Optional[int | CRS]) -> tuple[np.ndarray, np.ndarray, tuple[float, ...], CRS]:
     if epsg is None:
         raise ValueError("ASCII grids require an EPSG code.")
     try:
-        crs = CRS.from_epsg(epsg)
+        crs = epsg if isinstance(epsg, CRS) else CRS.from_epsg(epsg)
     except CRSError as exc:
         raise ValueError("Invalid DEM EPSG code.") from exc
     try:
@@ -114,14 +115,16 @@ def _read_ascii(content: bytes, epsg: Optional[int]) -> tuple[np.ndarray, np.nda
     return grid, mask, (cell, 0.0, x, 0.0, -cell, y + rows * cell), crs
 
 
-def _read_tiff(content: bytes, epsg: Optional[int] = None) -> tuple[np.ndarray, np.ndarray, tuple[float, ...], CRS]:
+def _read_tiff(
+    content: bytes, epsg: Optional[int] = None, override_crs: Optional[CRS] = None,
+) -> tuple[np.ndarray, np.ndarray, tuple[float, ...], CRS]:
     try:
         with MemoryFile(content) as memory:
             with memory.open(driver="GTiff") as src:
                 _check_shape(src.height, src.width)
                 if src.count != 1:
                     raise ValueError("GeoTIFF must contain exactly one elevation band.")
-                crs = src.crs
+                crs = override_crs or src.crs
                 if crs is None:
                     if epsg is None:
                         raise ValueError(
@@ -261,17 +264,30 @@ def extract_dem(
     base_slice_pct: float = 10.0,
     seed_row: Optional[int] = None,
     seed_col: Optional[int] = None,
+    grid_config: Optional[GridConfig] = None,
 ) -> dict:
     """Return seeded cell-sum slices and a pseudo-base PCA rectangle."""
     if not content or len(content) > MAX_BYTES:
         raise ValueError("DEM must be nonempty and no larger than 5 MB.")
     suffix = PurePath(filename).suffix.lower()
+    override = resolve_grid(grid_config, None, None) if grid_config else None
     if suffix == ".asc":
-        grid, valid, transform, source_crs = _read_ascii(content, epsg)
+        grid, valid, transform, source_crs = _read_ascii(
+            content, override.rasterio_crs() if override else epsg
+        )
     elif suffix in (".tif", ".tiff"):
-        grid, valid, transform, source_crs = _read_tiff(content, epsg)
+        grid, valid, transform, source_crs = _read_tiff(
+            content, epsg, override.rasterio_crs() if override else None
+        )
     else:
         raise ValueError("Upload an ESRI ASCII grid or GeoTIFF (.asc, .tif, .tiff).")
+    resolved = override or resolve_grid(None, source_crs, epsg)
+    source_affine = resolved.affine(Affine(*transform))
+    transform = tuple(source_affine)[:6]
+    if not valid.any():
+        raise ValueError("DEM contains no valid elevation cells.")
+    bounds = resolved.geographic_bounds(source_affine, grid.shape[1], grid.shape[0])
+    grid_metadata = resolved.metadata(bounds, float(np.max(grid[valid])))
     grid, valid, transform = _project_to_metric(grid, valid, transform, source_crs)
     a, b, x0, d, e, y0 = transform
     if not valid.any():
@@ -373,6 +389,7 @@ def extract_dem(
             "is not artificially concentrated."
         )
     return {
+        "grid_metadata": grid_metadata,
         "stage_storage": table,
         "z_min": min_z,
         "z_crest": crest,

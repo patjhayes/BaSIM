@@ -32,18 +32,28 @@ export async function createApp({ submissionError, designResult = defaultDesignR
   window.fetch = async (url, options = {}) => {
     const address = String(url);
     const ok = data => ({ ok: true, status: 200, json: async () => data });
+    if (address.includes("/api/spatial/dem-inspect")) {
+      const file = options.body.get("file");
+      requests.push({ type: "dem-inspect", file: file.name });
+      return ok(file.name.endsWith(".asc")
+        ? { detected_crs: null, requires_selection: true }
+        : { detected_crs: "GDA2020 / MGA zone 50", requires_selection: false });
+    }
     if (address.includes("/api/basin/extract-dem")) {
       const base = Number(options.body.get("base_slice_pct"));
       const crest = Number(options.body.get("crest_elevation_m_ahd") || 12);
-      requests.push({ type: "dem", base, crest, file: options.body.get("file").name });
+      requests.push({ type: "dem", base, crest, file: options.body.get("file").name,
+        grid: JSON.parse(options.body.get("grid_config") || "null") });
       return ok(demPayload || demResponse({ base, crest }));
     }
     if (address.includes("/api/spatial/dem-overlay")) {
-      requests.push({ type: "dem-overlay", file: options.body.get("file").name });
+      requests.push({ type: "dem-overlay", file: options.body.get("file").name,
+        grid: JSON.parse(options.body.get("grid_config") || "null") });
       return ok({
         overlay_url: "data:image/png;base64,AA==",
         bounds_wgs84: [[-32, 115], [-31, 116]], crs: "EPSG:7850",
         resolution_m: 2, min_elev_mAHD: 10, max_elev_mAHD: 12,
+        grid_metadata: { name: "GDA2020 / MGA zone 50", datum: "GDA2020", scale_factor: 0.9996, warnings: [] },
       });
     }
     if (address.endsWith("/api/analyses/design")) {

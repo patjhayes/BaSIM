@@ -251,6 +251,26 @@ class ARRDataHubClient:
             self.cache.save(key, payload)
         return self._parse_payload(payload)
 
+    def fetch_first_flush_temporal_patterns(
+        self, coordinate: Coordinate
+    ) -> Dict[tuple, List[TemporalPattern]]:
+        durations = (60,)
+        ae_ps = (AEP.AEP_63_2,)
+        key = self._make_pattern_cache_key(coordinate, durations, ae_ps) + "|frequent"
+        cached = self.cache.load(key)
+        if cached is not None:
+            return self._parse_payload(cached)
+        layers = self._fetch_layers(coordinate)
+        point_tp = layers.get("PointTP")
+        if not isinstance(point_tp, dict) or not point_tp.get("url"):
+            raise RuntimeError("ARR Data Hub response is missing the PointTP temporal pattern layer")
+        payload = self._extract_patterns(
+            self._download_zip(str(point_tp["url"])), durations, ae_ps,
+            aep_window="frequent",
+        )
+        self.cache.save(key, payload)
+        return self._parse_payload(payload)
+
     def _download_pattern_payload(
         self,
         coordinate: Coordinate,
@@ -279,6 +299,7 @@ class ARRDataHubClient:
         zip_bytes: bytes,
         durations: Sequence[int],
         ae_ps: Sequence[AEP],
+        aep_window: Optional[str] = None,
     ) -> Dict[str, object]:
         durations_filter = {int(d) for d in durations}
         target_values = sorted({a.value for a in ae_ps})
@@ -295,6 +316,8 @@ class ARRDataHubClient:
         buckets: Dict[tuple[float, int], List[Dict[str, object]]] = defaultdict(list)
         target_set = set(target_values)
         for event in events:
+            if aep_window is not None and event["aep_window"] != aep_window:
+                continue
             if not target_values:
                 continue
             if event["aep_percent"] is not None:

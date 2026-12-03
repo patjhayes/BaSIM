@@ -19,7 +19,7 @@ from src.soakhydro.hydraulics.dem_extractor import extract_dem
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
-NAMES = ("greenfield", "dem", "uniform", "base_only", "separate", "connected_outlet")
+NAMES = ("greenfield", "dem", "uniform", "base_only", "separate", "connected_outlet", "first_flush")
 
 
 def _dem():
@@ -50,6 +50,11 @@ def _scenario(name):
         "external_hydrographs": external,
     }
     dem = None
+    if name == "first_flush":
+        request.update(
+            external_hydrographs=[], first_flush_calculation=True,
+            aep_percentages=[10], durations_minutes=[30], design_aep_percent=10,
+        )
     if name == "dem":
         dem = _dem()
         assert len(dem["warnings"]) == 2
@@ -122,6 +127,10 @@ def test_scenario_pdf_contains_real_result_and_fits_page(name, reports):
         assert "Clean Soil" in text
     if name == "dem":
         assert "DEM-derived stage-storage" in text
+        assert "DEM grid" in text and "GDA2020 / MGA zone 50" in text
+        assert "DEM horizontal datum" in text and "Grid central scale factor" in text
+        for warning in scenario["dem"]["grid_metadata"]["warnings"]:
+            assert warning in text.replace("\n", " ")
         assert "Equivalent Hantush L x W" in text
         assert "DEM guardrail warnings" in text
         for warning in scenario["dem"]["warnings"]:
@@ -148,3 +157,9 @@ def test_scenario_pdf_contains_real_result_and_fits_page(name, reports):
         series = scenario["design"]["model_runs"][0]["timeseries"]
         assert series["cumulative_structure_outflow_m3"][-1] > 0
         assert f'{series["cumulative_structure_outflow_m3"][-1]:.4f}' in text
+    if name == "first_flush":
+        first_flush = scenario["design"]["first_flush"]
+        assert "First Flush Calculation - 1 EY, 1 hour" in text
+        assert f'{first_flush["peak_water_level_m_ahd"]:.3f} m AHD' in text
+        assert f'{first_flush["total_infiltration_m3"]:.2f} m3' in text
+        assert "annual pollutant removal is not calculated" in text

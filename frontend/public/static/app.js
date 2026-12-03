@@ -173,6 +173,9 @@
     let demMapOverlay = null;
     let demMapOverlayFile = null;
     let demMapOverlayPendingFile = null;
+    let demOverlayRevision = 0;
+    let demGridMetadata = null;
+    let demHasEmbeddedCrs = false;
 
     function showDemWarnings(warnings) {
       const list = document.getElementById("dem-warning-list");
@@ -285,6 +288,7 @@
         document.getElementById("dem-base-slider").disabled = true;
       }
       document.getElementById("dem-summary").textContent = "";
+      document.getElementById("dem-grid-status").textContent = "";
       document.getElementById("dem-status").textContent = "Select or refresh the DEM to extract geometry.";
       document.getElementById("stage-invert-note").textContent = "Extract a DEM to determine the invert.";
       if (typeof updateSceneFromInputs === "function") updateSceneFromInputs();
@@ -306,13 +310,75 @@
       demFileChanged();
     }
 
-    function demFileChanged() {
+    async function demFileChanged() {
       const file = document.getElementById("dem-file").files[0];
       if (demFile && file !== demFile) document.getElementById("dem-crest").value = "";
       demFile = file;
+      demHasEmbeddedCrs = false;
       clearDemMapOverlay();
       invalidateDem(true);
-      extractSelectedDem();
+      const revision = demRevision;
+      const detected = document.getElementById("dem-crs-detected");
+      detected.textContent = "Inspecting DEM coordinate system…";
+      if (!file) { detected.textContent = ""; return; }
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const response = await fetch(apiUrl("/api/spatial/dem-inspect"), {
+          method: "POST", headers: await authHeaders(), body: form,
+        });
+        const payload = await response.json();
+        if (revision !== demRevision || file !== demFile) return;
+        if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "DEM inspection failed.");
+        demHasEmbeddedCrs = !payload.requires_selection;
+        detected.textContent = payload.detected_crs
+          ? `Detected CRS: ${payload.detected_crs}${payload.requires_selection ? " (specify its grid)" : ""}`
+          : "No usable CRS detected. Select the grid used by this DEM.";
+        document.getElementById("dem-crs-mode").value = demHasEmbeddedCrs ? "embedded" : "standard";
+        document.getElementById("dem-crs-drawer").open = !demHasEmbeddedCrs;
+        demGridChanged();
+        if (demHasEmbeddedCrs) extractSelectedDem();
+      } catch (error) {
+        if (revision === demRevision) detected.textContent = error.message;
+      }
+    }
+
+    function demGridChanged() {
+      const mode = document.getElementById("dem-crs-mode").value;
+      for (const kind of ["standard", "preset", "custom"])
+        document.getElementById(`dem-${kind}-fields`).hidden = mode !== kind;
+      document.getElementById("dem-anchor-fields").hidden =
+        mode !== "custom" || !document.getElementById("dem-anchor-enabled").checked;
+      clearDemMapOverlay();
+      invalidateDem(true);
+    }
+
+    function selectedDemGrid() {
+      const mode = document.getElementById("dem-crs-mode").value;
+      if (mode === "embedded") {
+        if (!demHasEmbeddedCrs) throw new Error("Select the grid used by this DEM.");
+        return null;
+      }
+      if (mode === "standard") return { mode, epsg: Number(document.getElementById("dem-epsg").value) };
+      if (mode === "preset") return { mode, preset: document.getElementById("dem-preset").value };
+      const number = id => {
+        const value = document.getElementById(id).value.trim();
+        if (!value || !Number.isFinite(Number(value))) throw new Error("Complete all custom grid and anchor fields.");
+        return Number(value);
+      };
+      const meridian = document.getElementById("dem-meridian").value.trim();
+      if (!meridian) throw new Error("Enter the central meridian.");
+      const config = {
+        mode, datum: document.getElementById("dem-datum").value, central_meridian: meridian,
+        scale_factor: number("dem-scale"), false_easting: number("dem-false-easting"),
+        false_northing: number("dem-false-northing"),
+      };
+      if (document.getElementById("dem-anchor-enabled").checked) config.anchor = {
+        easting: number("dem-anchor-e"), northing: number("dem-anchor-n"),
+        latitude: number("dem-anchor-lat"), longitude: number("dem-anchor-lon"),
+        rotation_deg: number("dem-anchor-rotation"),
+      };
+      return config;
     }
 
     function demCrestInput() {
@@ -352,6 +418,8 @@
     }
 
     function clearDemMapOverlay() {
+      demOverlayRevision++;
+      demGridMetadata = null;
       if (demMapOverlay) map.removeLayer(demMapOverlay);
       demMapOverlay = null;
       demMapOverlayFile = null;
@@ -367,14 +435,15 @@
       if (demMapOverlay) demMapOverlay.setOpacity(opacity);
     }
 
-    async function addDemMapOverlay(file, epsg) {
+    async function addDemMapOverlay(file, gridConfig) {
       if (!file || demMapOverlayFile === file || demMapOverlayPendingFile === file) return;
+      const revision = demOverlayRevision;
       demMapOverlayPendingFile = file;
       const status = document.getElementById("dem-map-status");
       status.textContent = "Preparing georeferenced map overlay…";
       const form = new FormData();
       form.append("file", file);
-      if (epsg) form.append("epsg", epsg);
+      if (gridConfig) form.append("grid_config", JSON.stringify(gridConfig));
       try {
         const response = await fetch(apiUrl("/api/spatial/dem-overlay"), {
           method: "POST", headers: await authHeaders(), body: form,
@@ -382,7 +451,8 @@
         const payload = await response.json();
         if (!response.ok) throw new Error(typeof payload.detail === "string"
           ? payload.detail : `DEM map overlay failed (HTTP ${response.status}).`);
-        if (file !== demFile) return;
+        if (file !== demFile || revision !== demOverlayRevision) return;
+        demGridMetadata = payload.grid_metadata;
         if (demMapOverlay) map.removeLayer(demMapOverlay);
         const bounds = L.latLngBounds(payload.bounds_wgs84);
         demMapOverlay = L.imageOverlay(payload.overlay_url, bounds, {
@@ -395,11 +465,11 @@
         const resolutionLabel = Number.isFinite(resolution) ? `${resolution.toFixed(1)}m` : "unknown resolution";
         document.getElementById("map-elevation-source").textContent = `Elevation source: User DEM (${resolutionLabel})`;
         status.textContent =
-          `Map overlay ready (${payload.crs}, ${resolutionLabel}). Elevation range ${payload.min_elev_mAHD.toFixed(2)}–${payload.max_elev_mAHD.toFixed(2)} m; source vertical datum is not inferred, so confirm it is mAHD before use.`;
+          `Map overlay ready (${demGridMetadata?.name || payload.crs}, ${demGridMetadata?.datum || "datum unknown"}, scale ${demGridMetadata?.scale_factor ?? "not specified"}, ${resolutionLabel}). Elevation range ${payload.min_elev_mAHD.toFixed(2)}–${payload.max_elev_mAHD.toFixed(2)} m; source vertical datum is not inferred, so confirm it is mAHD before use. ${(demGridMetadata?.warnings || []).join(" ")}`;
       } catch (error) {
-        if (file === demFile) status.textContent = error.message;
+        if (file === demFile && revision === demOverlayRevision) status.textContent = error.message;
       } finally {
-        if (demMapOverlayPendingFile === file) demMapOverlayPendingFile = null;
+        if (revision === demOverlayRevision && demMapOverlayPendingFile === file) demMapOverlayPendingFile = null;
       }
     }
 
@@ -412,13 +482,11 @@
         if (!file) throw new Error("Choose a DEM file first.");
         if (!/\.(tif|tiff|asc)$/i.test(file.name)) throw new Error("Choose a .tif, .tiff, or .asc file.");
         if (file.size > 5 * 1024 * 1024) throw new Error("DEM exceeds the 5 MB limit.");
-        const epsg = document.getElementById("dem-epsg").value.trim();
+        const gridConfig = selectedDemGrid();
         const crest = document.getElementById("dem-crest").value.trim();
-        if (/\.asc$/i.test(file.name) && (!/^\d+$/.test(epsg) || Number(epsg) <= 0))
-          throw new Error("Enter the projected metric EPSG code for the ASCII grid.");
         const form = new FormData();
         form.append("file", file);
-        if (epsg) form.append("epsg", epsg);
+        if (gridConfig) form.append("grid_config", JSON.stringify(gridConfig));
         if (crest) form.append("crest_elevation_m_ahd", crest);
         form.append("base_slice_pct", document.getElementById("dem-base-slider").value);
         if (demSeed) {
@@ -442,9 +510,12 @@
         }
         demExtraction = payload;
         demPreview = payload.preview;
+        const grid = payload.grid_metadata;
+        if (grid) document.getElementById("dem-grid-status").textContent =
+          `Grid: ${grid.name} | Datum: ${grid.datum} | Scale factor: ${grid.scale_factor ?? "not specified"}. ${(grid.warnings || []).join(" ")}`;
         showDemWarnings(payload.warnings || []);
         updateDemControls(payload);
-        addDemMapOverlay(file, epsg);
+        addDemMapOverlay(file, gridConfig);
         const summary = document.getElementById("dem-summary");
         summary.textContent =
           `Zmin ${payload.z_min.toFixed(2)} m AHD | Crest ${payload.z_crest.toFixed(2)} m AHD | ` +
@@ -1344,9 +1415,15 @@ function usingExternalHydrographs() {
 
 function wireExternalHydrographInput() {
   const panel = document.getElementById("external-hydrograph-input");
+  function updateSource() {
+    const external = usingExternalHydrographs();
+    panel.hidden = !external;
+    document.getElementById("inp-first-flush").disabled = external || resultsLocked;
+  }
   document.querySelectorAll('input[name="inflow-source"]').forEach((input) => {
-    input.addEventListener("change", () => { panel.hidden = !usingExternalHydrographs(); });
+    input.addEventListener("change", updateSource);
   });
+  updateSource();
 }
 
 async function previewExternalHydrographs() {
@@ -1445,6 +1522,7 @@ async function runSimulation() {
     initial_depth_m: parseFloat(document.getElementById("inp-initial-depth").value),
     base_aquifer_level_m_ahd: parseFloat(document.getElementById("inp-base-aquifer-lvl").value),
     pattern_rank: 4,
+    first_flush_calculation: !usingExternalHydrographs() && document.getElementById("inp-first-flush").checked,
     design_aep_percent: designAep,
     basin_base_length_m: parseFloat(document.getElementById("inp-basin-length").value),
     basin_base_width_m: parseFloat(document.getElementById("inp-basin-width").value),
@@ -1708,6 +1786,27 @@ function renderResults(data) {
     ds.innerHTML = `${ccBadgeHTML}<p style="color:var(--muted);padding:1rem">${designStatus}</p>`;
   }
 
+  const firstFlush = document.getElementById("first-flush-summary");
+  firstFlush.replaceChildren();
+  firstFlush.hidden = !lastSimRequest?.first_flush_calculation;
+  if (!firstFlush.hidden) {
+    if (data.first_flush) {
+      const event = data.first_flush;
+      const heading = document.createElement("h4");
+      heading.textContent = "First Flush Calculation — 1 EY, 1 hour";
+      const details = document.createElement("p");
+      details.textContent = `Fifth-highest peak-depth pattern (pattern ${event.pattern_rank}): Peak water level ${Number(event.peak_water_level_m_ahd).toFixed(3)} m AHD (depth ${Number(event.peak_depth_m).toFixed(3)} m); infiltrated volume ${Number(event.total_infiltration_m3).toFixed(2)} m³ over the routing period.`;
+      firstFlush.append(heading, details);
+      for (const warning of event.warnings || []) {
+        const notice = document.createElement("p");
+        notice.textContent = warning;
+        firstFlush.appendChild(notice);
+      }
+    } else {
+      firstFlush.textContent = "First-flush results are unavailable for this analysis.";
+    }
+  }
+
 
 
   // ── Runoff table ───
@@ -1813,6 +1912,7 @@ function setInputsLocked(locked) {
   if (!locked) {
     updateBasinAdvancedMode();
     updateBasinCloggedInputs();
+    document.getElementById("inp-first-flush").disabled = usingExternalHydrographs();
   }
   const lockBar = document.getElementById("results-lock-bar");
   if (lockBar) lockBar.style.display = locked ? "flex" : "none";
@@ -2945,7 +3045,16 @@ function generateReport() {
     }
     if (stageGeometry && document.getElementById("inp-geometry-mode").value === "dem" && demExtraction) {
         para("DEM elevations retain the vertical datum supplied in the file; confirm that it is mAHD before interpreting reported elevations.");
+        const gridMetadata = demExtraction.grid_metadata || demGridMetadata;
+        if (gridMetadata) {
+            kv("DEM grid", gridMetadata.name);
+            kv("DEM horizontal datum", gridMetadata.datum);
+            kv("Grid central scale factor", gridMetadata.scale_factor ?? "Not specified");
+        } else {
+            kv("DEM grid", document.getElementById("dem-crs-detected").textContent);
+        }
         const warnings = [...(demExtraction.warnings || [])];
+        warnings.push(...(gridMetadata?.warnings || []));
         if (demExtraction.z_crest > demExtraction.spill_elevation_m_ahd) {
             warnings.push(`Crest exceeds the connected spill elevation (${demExtraction.spill_elevation_m_ahd.toFixed(2)} m AHD); external terrain may be included.`);
         }
@@ -3017,6 +3126,16 @@ function generateReport() {
     if (simulationData.warnings?.length) {
         heading("Routing warnings", 11, 5);
         simulationData.warnings.forEach(warning => para(warning));
+    }
+    if (simulationData.first_flush) {
+        const event = simulationData.first_flush;
+        heading("First Flush Calculation - 1 EY, 1 hour", 11, 5);
+        kv("Selected temporal pattern", `${event.pattern_rank} (fifth-highest peak depth)`);
+        kv("Peak water level", `${Number(event.peak_water_level_m_ahd).toFixed(3)} m AHD`);
+        kv("Peak depth", `${Number(event.peak_depth_m).toFixed(3)} m`);
+        kv("Infiltrated volume", `${Number(event.total_infiltration_m3).toFixed(2)} m3 (routing period)`);
+        para("Hydraulic screening only; annual pollutant removal is not calculated.");
+        (event.warnings || []).forEach(warning => para(warning));
     }
     if (lastSimRequest.hydraulic_structures?.length) {
         heading("Hydraulic structures", 11, 5);

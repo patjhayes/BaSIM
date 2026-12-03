@@ -10,25 +10,32 @@ from typing import Optional
 import numpy as np
 from rasterio.crs import CRS
 from rasterio.io import MemoryFile
-from rasterio.transform import Affine, array_bounds, from_bounds
-from rasterio.warp import Resampling, calculate_default_transform, reproject, transform, transform_bounds
+from rasterio.transform import Affine, from_bounds
+from rasterio.warp import Resampling, calculate_default_transform, reproject, transform
+from rasterio.errors import RasterioError
 
 from .dem_extractor import MAX_BYTES, _check_shape, _read_ascii
+from .grid_crs import GridConfig, ResolvedGrid, resolve_grid
 
 
 def _read_dem(
     filename: str,
     content: bytes,
     assumed_epsg: Optional[int],
-) -> tuple[np.ndarray, np.ndarray, Affine, CRS]:
+    grid_config: Optional[GridConfig] = None,
+) -> tuple[np.ndarray, np.ndarray, Affine, ResolvedGrid]:
     if not content or len(content) > MAX_BYTES:
         raise ValueError("DEM must be nonempty and no larger than 5 MB.")
     suffix = PurePath(filename).suffix.lower()
+    override = resolve_grid(grid_config, None, None) if grid_config else None
     if suffix == ".asc":
-        if assumed_epsg is None:
+        if assumed_epsg is None and override is None:
             raise ValueError("ASCII grids require an EPSG code.")
-        grid, valid, matrix, crs = _read_ascii(content, assumed_epsg)
-        return grid, valid, Affine(*matrix), crs
+        grid, valid, matrix, crs = _read_ascii(
+            content, override.rasterio_crs() if override else assumed_epsg
+        )
+        resolved = override or resolve_grid(None, crs, assumed_epsg)
+        return grid, valid, resolved.affine(Affine(*matrix)), resolved
     if suffix not in (".tif", ".tiff"):
         raise ValueError("Upload a GeoTIFF or ESRI ASCII grid.")
     try:
@@ -37,7 +44,7 @@ def _read_dem(
                 _check_shape(src.height, src.width)
                 if src.count != 1:
                     raise ValueError("DEM must contain exactly one elevation band.")
-                crs = src.crs
+                crs = override.rasterio_crs() if override else src.crs
                 if crs is None:
                     if assumed_epsg is None:
                         raise ValueError(
@@ -49,10 +56,11 @@ def _read_dem(
                 valid = ~np.ma.getmaskarray(data) & np.isfinite(grid)
                 if not valid.any():
                     raise ValueError("DEM contains no valid elevation cells.")
-                return grid, valid, src.transform, crs
+                resolved = override or resolve_grid(None, crs, assumed_epsg)
+                return grid, valid, resolved.affine(src.transform), resolved
     except ValueError:
         raise
-    except Exception as exc:
+    except RasterioError as exc:
         raise ValueError("Unable to read GeoTIFF DEM.") from exc
 
 
@@ -72,22 +80,23 @@ def render_dem_overlay(
     filename: str,
     content: bytes,
     assumed_epsg: Optional[int] = None,
+    grid_config: Optional[GridConfig] = None,
 ) -> dict:
     """Reproject a small DEM to a bounded, browser-ready RGBA PNG."""
-    grid, valid, source_transform, source_crs = _read_dem(filename, content, assumed_epsg)
-    left, bottom, right, top = array_bounds(grid.shape[0], grid.shape[1], source_transform)
-    west, south, east, north = transform_bounds(
-        source_crs, CRS.from_epsg(4326), left, bottom, right, top, densify_pts=21,
-    )
-    if not all(math.isfinite(x) for x in (west, south, east, north)) or west >= east or south >= north:
-        raise ValueError("DEM has invalid geographic bounds.")
+    grid, valid, source_transform, resolved = _read_dem(filename, content, assumed_epsg, grid_config)
+    source_crs = resolved.rasterio_crs()
+    corners = [source_transform * (col, row)
+               for col in (0, grid.shape[1]) for row in (0, grid.shape[0])]
+    left, right = min(p[0] for p in corners), max(p[0] for p in corners)
+    bottom, top = min(p[1] for p in corners), max(p[1] for p in corners)
+    west, south, east, north = resolved.geographic_bounds(source_transform, grid.shape[1], grid.shape[0])
     _, native_width, native_height = calculate_default_transform(
         source_crs, CRS.from_epsg(4326), grid.shape[1], grid.shape[0],
         left, bottom, right, top,
     )
     scale = min(1.0, 1024 / native_width, 1024 / native_height)
-    width = max(1, int(math.ceil(native_width * scale)))
-    height = max(1, int(math.ceil(native_height * scale)))
+    width = max(2, int(math.ceil(native_width * scale)))
+    height = max(2, int(math.ceil(native_height * scale)))
     dst_transform = from_bounds(west, south, east, north, width, height)
     elevations = np.full((height, width), np.nan, dtype=np.float32)
     reproject(
@@ -107,7 +116,7 @@ def render_dem_overlay(
     z = elevations[out_valid]
     minimum, maximum = float(np.min(z)), float(np.max(z))
     span = max(maximum - minimum, 1e-6)
-    normalized = np.clip((elevations - minimum) / span, 0, 1)
+    normalized = np.where(out_valid, np.clip((elevations - minimum) / span, 0, 1), 0)
 
     filled = np.where(out_valid, elevations, minimum)
     mid_lat = math.radians((south + north) / 2)
@@ -147,4 +156,5 @@ def render_dem_overlay(
         "min_elev_mAHD": minimum,
         "max_elev_mAHD": maximum,
         "vertical_datum": "as supplied by DEM; mAHD is not inferred",
+        "grid_metadata": resolved.metadata((west, south, east, north), float(np.max(grid[valid]))),
     }

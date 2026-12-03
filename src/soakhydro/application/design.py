@@ -63,6 +63,7 @@ class DesignRequest(BasinGeometryRequest, CloggingOptions):
     soil_moderation_factor: float = Field(0.5, gt=0)
     base_aquifer_level_m_ahd: float = 0.0
     pattern_rank: int = Field(4, ge=1, le=10)
+    first_flush_calculation: bool = False
     design_aep_percent: Optional[float] = Field(None, gt=0)
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
     capillary_suction_head_m: Optional[float] = Field(None, ge=0)
@@ -92,6 +93,8 @@ def _validate_request(request: DesignRequest) -> None:
         raise ValueError("climate_epoch is required when climate_scenario is set.")
     if len(request.external_hydrographs) > 20:
         raise ValueError("A maximum of 20 external hydrographs may be submitted.")
+    if request.first_flush_calculation and request.external_hydrographs:
+        raise ValueError("First flush calculation requires generated ARR rainfall, not uploaded hydrographs.")
 
 
 def _emit(progress: Optional[ProgressCallback], event: dict[str, Any]) -> None:
@@ -102,6 +105,8 @@ def _emit(progress: Optional[ProgressCallback], event: dict[str, Any]) -> None:
 def run_design_analysis(
     payload: DesignRequest | dict[str, Any],
     progress: Optional[ProgressCallback] = None,
+    *,
+    _first_flush_subrun: bool = False,
 ) -> dict[str, Any]:
     request = (
         payload if isinstance(payload, DesignRequest) else DesignRequest.model_validate(payload)
@@ -133,7 +138,11 @@ def run_design_analysis(
             "project_name": request.project_name or "GAH-3D Basin Engine"
         },
     )
-    data_repo = DataRepository(use_live_data=request.use_live_data)
+    data_repo = DataRepository(
+        use_live_data=request.use_live_data,
+        allow_sample_fallback=not _first_flush_subrun,
+        first_flush=_first_flush_subrun,
+    )
     report = run_full_pipeline(
         project=project,
         data_repo=data_repo,
@@ -212,6 +221,11 @@ def run_design_analysis(
         if result_aep == design_aep and ensemble.results
         for result in ensemble.results
     ]
+    if _first_flush_subrun and (
+        len(patterns_to_route) != 10
+        or {item.pattern_rank for item in patterns_to_route} != set(range(1, 11))
+    ):
+        raise ValueError("First flush calculation requires all 10 one-hour 1 EY temporal patterns and rainfall data.")
     routed_by_duration = {}
     total_patterns = len(patterns_to_route)
     for index, hydrograph in enumerate(patterns_to_route):
@@ -452,6 +466,35 @@ def run_design_analysis(
         })
     if request.scenario_name:
         result["scenario_name"] = request.scenario_name
+    if request.first_flush_calculation:
+        _emit(progress, {"phase": "setup", "message": "Calculating the 1 EY, 1-hour first-flush ensemble…"})
+        first_flush_request = request.model_copy(update={
+            "first_flush_calculation": False,
+            "aep_percentages": [63.2],
+            "design_aep_percent": 63.2,
+            "durations_minutes": [60],
+            "pattern_rank": 5,
+        })
+
+        def first_flush_progress(event: dict[str, Any]) -> None:
+            if event.get("storm"):
+                event = {**event, "storm": f"First flush: {event['storm']}"}
+            _emit(progress, event)
+
+        first_flush_run = run_design_analysis(
+            first_flush_request, first_flush_progress, _first_flush_subrun=True
+        )
+        summary = first_flush_run["model_runs"][0]["depth_summary"]
+        invert = geometry.invert_m_ahd if geometry is not None else request.surface_level_m_ahd
+        result["first_flush"] = {
+            "aep_percent": 63.2,
+            "duration_minutes": 60,
+            "pattern_rank": summary["critical_pattern_rank"],
+            "peak_depth_m": summary["peak_depth_m"],
+            "peak_water_level_m_ahd": round(invert + summary["peak_depth_m"], 4),
+            "total_infiltration_m3": summary["total_infiltration_m3"],
+            "warnings": first_flush_run["warnings"],
+        }
     return result
 
 

@@ -9,6 +9,8 @@ export function demResponse({ crest = 12, base = 10 } = {}) {
   const maxVolume = 4 * (crest - 10) + 11 * (crest - 10.5);
   const area = wide ? 15 : 4;
   return {
+    grid_metadata: { name: "GDA2020 / MGA zone 50", datum: "GDA2020",
+      scale_factor: 0.9996, warnings: ["Verify grid extent."] },
     z_min: 10, z_crest: crest, z_eff: 10.25,
     max_volume_m3: maxVolume, aspect_ratio: 4,
     base_area_m2: area,

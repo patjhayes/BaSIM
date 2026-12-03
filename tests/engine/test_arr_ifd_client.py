@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from soakhydro.models.common import AEP, Coordinate
+from soakhydro.pipeline import DataRepository, create_sample_project
 from soakhydro.services.arr import ARRDataHubClient
 from soakhydro.utils.cache import SimpleCache
 
@@ -75,3 +78,44 @@ def test_fetch_design_rainfalls_uses_cached_layers(tmp_path, monkeypatch):
         coordinate, durations=(30, 60), ae_ps=(AEP.AEP_10, AEP.AEP_5)
     )
     assert len(results) == 4
+
+
+def test_first_flush_uses_frequent_patterns_only(tmp_path, monkeypatch):
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "Test_AllStats.csv",
+            "Event ID,AEP (source) (%),Region\n"
+            + "".join(f"F{i},50,Test\n" for i in range(10))
+            + "R,63.2,Test\n",
+        )
+        archive.writestr(
+            "Test_Increments.csv",
+            "Event ID,Duration,Timestep,Region,AEP Window,Increment\n"
+            + "".join(f"F{i},60,60,Test,Frequent,100\n" for i in range(10))
+            + "R,60,60,Test,Rare,100\n",
+        )
+    client = ARRDataHubClient(cache=SimpleCache(tmp_path / "cache"))
+    monkeypatch.setattr(client, "_fetch_layers", lambda coordinate: {"PointTP": {"url": "test"}})
+    monkeypatch.setattr(client, "_download_zip", lambda url: buffer.getvalue())
+    patterns = client.fetch_first_flush_temporal_patterns(Coordinate(-31.95, 115.86))
+    selected = patterns[(AEP.AEP_63_2, 60)]
+    assert len(selected) == 10
+    assert {p.metadata["event_id"] for p in selected} == {f"F{i}" for i in range(10)}
+
+
+def test_first_flush_live_data_failure_does_not_use_bundled_samples(monkeypatch):
+    repo = DataRepository(use_live_data=True, allow_sample_fallback=False, first_flush=True)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("Data Hub unavailable")
+
+    monkeypatch.setattr(repo.arr_client, "fetch_first_flush_temporal_patterns", fail)
+    with pytest.raises(RuntimeError, match="Unable to fetch live ARR temporal patterns"):
+        repo.fetch_temporal_patterns(create_sample_project())
+    monkeypatch.setattr(repo.arr_client, "fetch_design_rainfalls", fail)
+    with pytest.raises(RuntimeError, match="Unable to fetch live ARR design rainfall"):
+        repo.fetch_design_rainfalls(create_sample_project())

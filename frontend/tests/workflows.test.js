@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, waitFor as testingWaitFor, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { createApp } from "./support/dom.js";
-import { syntheticAscii } from "./support/fixtures.js";
+import { designResult, syntheticAscii } from "./support/fixtures.js";
 
 let app;
 let user;
@@ -34,11 +34,18 @@ describe("DEM extraction", () => {
     await user.click(app.document.querySelector('input[name="geometry-mode"][value="dem"]'));
     setValue("dem-epsg", 7850);
     await user.upload(el("dem-file"), new app.window.File([syntheticAscii], "basin.asc", { type: "text/plain" }));
+    await waitFor(() => expect(el("dem-crs-drawer").open).toBe(true));
+    expect(requests("dem")).toHaveLength(0);
+    await user.click(within(el("dem-geometry")).getByRole("button", { name: "Extract / refresh DEM" }));
     await waitFor(() => expect(el("dem-status").textContent).toBe("DEM extracted."));
     await waitFor(() => expect(requests("dem-overlay")).toHaveLength(1));
     expect(el("map-elevation-source").textContent).toContain("User DEM (2.0m)");
     expect(requests("dem")).toHaveLength(1);
     expect(requests("dem")[0]).toMatchObject({ file: "basin.asc", base: 10, crest: 12 });
+    expect(requests("dem")[0].grid).toEqual({ mode: "standard", epsg: 7850 });
+    expect(el("dem-grid-status").textContent).toContain("GDA2020");
+    expect(el("dem-grid-status").textContent).toContain("0.9996");
+    expect(el("dem-grid-status").textContent).toContain("Verify grid extent.");
     const legend = within(app.document.querySelector(".dem-legend"));
     expect(legend.getByText("Crest contour")).toBeTruthy();
     expect(legend.getByText("Selected base contour")).toBeTruthy();
@@ -80,6 +87,40 @@ describe("DEM extraction", () => {
       effective_floor_m_ahd: 10.25, hantush_area_m2: 15,
     });
     expect(body.stage_storage).toHaveLength(2);
+  });
+
+  it("uses detected CRS unless explicitly overridden and re-extracts with the chosen project grid", async () => {
+    await user.click(app.document.querySelector('input[name="geometry-mode"][value="dem"]'));
+    await user.upload(el("dem-file"), new app.window.File(["dem"], "basin.tif"));
+    await waitFor(() => expect(requests("dem-overlay")).toHaveLength(1));
+    expect(requests("dem")[0].grid).toBeNull();
+    expect(el("dem-crs-detected").textContent).toContain("GDA2020");
+    fireEvent.change(el("dem-crs-mode"), { target: { value: "preset" } });
+    fireEvent.change(el("dem-preset"), { target: { value: "BCG94" } });
+    await user.click(within(el("dem-geometry")).getByRole("button", { name: "Extract / refresh DEM" }));
+    await waitFor(() => expect(requests("dem-overlay")).toHaveLength(2));
+    expect(requests("dem").at(-1).grid).toEqual({ mode: "preset", preset: "BCG94" });
+    expect(requests("dem-overlay").at(-1).grid).toEqual({ mode: "preset", preset: "BCG94" });
+  });
+
+  it("submits a custom TM definition with a rotated local anchor", async () => {
+    await user.click(app.document.querySelector('input[name="geometry-mode"][value="dem"]'));
+    await user.upload(el("dem-file"), new app.window.File(["dem"], "basin.asc"));
+    await waitFor(() => expect(el("dem-crs-drawer").open).toBe(true));
+    fireEvent.change(el("dem-crs-mode"), { target: { value: "custom" } });
+    setValue("dem-meridian", "115:45:00 E");
+    await user.click(el("dem-anchor-enabled"));
+    setValue("dem-anchor-e", 100);
+    setValue("dem-anchor-n", 200);
+    setValue("dem-anchor-lat", -31.95);
+    setValue("dem-anchor-lon", 115.86);
+    setValue("dem-anchor-rotation", 37);
+    await user.click(within(el("dem-geometry")).getByRole("button", { name: "Extract / refresh DEM" }));
+    await waitFor(() => expect(requests("dem-overlay")).toHaveLength(1));
+    expect(requests("dem").at(-1).grid).toMatchObject({
+      mode: "custom", datum: "GDA2020", central_meridian: "115:45:00 E",
+      anchor: { easting: 100, northing: 200, latitude: -31.95, longitude: 115.86, rotation_deg: 37 },
+    });
   });
 });
 
@@ -183,6 +224,35 @@ describe("primary clogging", () => {
 });
 
 describe("initial conditions and results", () => {
+  it("runs and displays the separately selected first-flush event", async () => {
+    app.close();
+    app = await createApp({ designResult: {
+      ...designResult, first_flush: {
+        pattern_rank: 7, peak_water_level_m_ahd: 10.321,
+        peak_depth_m: 0.321, total_infiltration_m3: 12.34, warnings: [],
+      },
+    } });
+    user = userEvent.setup({ document: app.document });
+    setValue("inp-kh", 2);
+    await user.click(el("inp-first-flush"));
+    const body = await run();
+    expect(body.first_flush_calculation).toBe(true);
+    expect(el("first-flush-summary").hidden).toBe(false);
+    expect(el("first-flush-summary").textContent).toContain("pattern 7");
+    expect(el("first-flush-summary").textContent).toContain("10.321 m AHD");
+    expect(el("first-flush-summary").textContent).toContain("12.34 m³");
+    expect(el("table-results-summary").textContent).toContain("42.00");
+  });
+
+  it("disables first flush for uploaded hydrographs and restores the choice on return", async () => {
+    await user.click(el("inp-first-flush"));
+    await user.click(app.document.querySelector('input[name="inflow-source"][value="external"]'));
+    expect(el("inp-first-flush").disabled).toBe(true);
+    await user.click(app.document.querySelector('input[name="inflow-source"][value="generated"]'));
+    expect(el("inp-first-flush").disabled).toBe(false);
+    expect(el("inp-first-flush").checked).toBe(true);
+  });
+
   it("submits a groundwater-connected initial depth and renders results and GWL chart line", async () => {
     setValue("inp-surface-lvl", 10);
     setValue("inp-design-gwl", 10.5);
@@ -190,6 +260,8 @@ describe("initial conditions and results", () => {
     expect(el("groundwater-connected-notice").textContent).toContain("0.50 m above the basin invert");
     expect(el("groundwater-connected-notice").textContent).toContain("Groundwater-connected sump");
     const body = await run();
+    expect(body.first_flush_calculation).toBe(false);
+    expect(el("first-flush-summary").hidden).toBe(true);
     expect(body).toMatchObject({ initial_depth_m: 0.7, design_gwl_m_ahd: 10.5, surface_level_m_ahd: 10 });
     const table = el("table-results-summary");
     expect(table.textContent).toContain("42.00");

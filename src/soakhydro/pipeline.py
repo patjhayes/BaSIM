@@ -24,20 +24,29 @@ def _emit_setup(progress: Optional[ProgressCallback], message: str) -> None:
 
 
 class DataRepository:
-    def __init__(self, use_live_data: bool = False) -> None:
+    def __init__(
+        self, use_live_data: bool = False, allow_sample_fallback: bool = True,
+        first_flush: bool = False,
+    ) -> None:
         self.use_live_data = use_live_data
+        self.allow_sample_fallback = allow_sample_fallback
+        self.first_flush = first_flush
         cache_dir = get_cache_dir()
         self.arr_client = ARRDataHubClient(cache=SimpleCache(cache_dir / "arr"))
 
     def fetch_temporal_patterns(self, project: Project):
         if self.use_live_data:
             try:
+                if self.first_flush:
+                    return self.arr_client.fetch_first_flush_temporal_patterns(project.coordinate)
                 return self.arr_client.fetch_temporal_patterns(
                     project.coordinate,
                     project.settings.durations_minutes,
                     project.settings.ae_ps,
                 )
             except Exception as exc:  # noqa: BLE001
+                if not self.allow_sample_fallback:
+                    raise RuntimeError("Unable to fetch live ARR temporal patterns") from exc
                 LOGGER.warning(
                     "Live ARR temporal pattern fetch failed (%s); falling back to bundled samples",
                     exc,
@@ -63,6 +72,8 @@ class DataRepository:
                     project.settings.ae_ps,
                 )
             except Exception as exc:  # noqa: BLE001
+                if not self.allow_sample_fallback:
+                    raise RuntimeError("Unable to fetch live ARR design rainfall") from exc
                 LOGGER.warning(
                     "Live ARR design rainfall fetch failed (%s); falling back to bundled samples",
                     exc,
