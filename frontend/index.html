@@ -142,7 +142,7 @@
         <label for="inp-first-flush" class="storm-choice">
           <span>First Flush Calculation</span><input id="inp-first-flush" type="checkbox" />
         </label>
-        <p style="font-size:.75rem;color:var(--muted);margin:.35rem 0 0">Separately route a 1 EY, 1-hour rainfall ensemble and select the fifth-highest peak-depth pattern.</p>
+        <p style="font-size:.75rem;color:var(--muted);margin:.35rem 0 0">Run the 1 EY, 1-hour rainfall ensemble and select the fifth-highest peak-depth pattern.</p>
       </div>
       <div class="field">
         <label>AEP to analyse</label>
@@ -159,7 +159,7 @@
       <div class="field">
         <label style="display:flex;align-items:center;justify-content:space-between">
           Storm Durations
-          <span class="dur-toggle" onclick="toggleAllDurations()" style="font-size:.72rem;cursor:pointer;color:var(--primary);text-decoration:underline">Select / Deselect All</span>
+          <button type="button" id="duration-toggle-all" class="dur-toggle" onclick="toggleAllDurations()">Select / Deselect All</button>
         </label>
         <div class="duration-grid" id="duration-grid"></div>
         <small id="first-flush-duration-notice" role="status"></small>

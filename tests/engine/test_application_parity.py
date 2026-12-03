@@ -120,7 +120,7 @@ def test_generated_storms_use_stage_storage_geometry() -> None:
 
 
 @pytest.mark.parametrize("stage_storage", [False, True])
-def test_first_flush_is_independent_and_uses_upper_middle_peak_response(stage_storage) -> None:
+def test_first_flush_is_main_one_hour_one_ey_upper_middle_response(stage_storage) -> None:
     request = _fixture("design_request.json")
     if stage_storage:
         request.update({
@@ -130,18 +130,15 @@ def test_first_flush_is_independent_and_uses_upper_middle_peak_response(stage_st
                 {"elevation_m_ahd": 21, "area_m2": 20},
             ],
         })
-    main = run_design_analysis(request)
-    with_first_flush = run_design_analysis(
+    result = run_design_analysis(
         DesignAnalysisRequest.model_validate({**request, "first_flush_calculation": True}).model_dump()
     )
-    expected = run_design_analysis({
-        **request, "aep_percentages": [63.2], "design_aep_percent": 63.2,
-        "durations_minutes": [60], "pattern_rank": 5,
-    })
-    first = with_first_flush.pop("first_flush")
-    assert with_first_flush == main
-    response = expected["model_runs"][0]["depth_summary"]
-    depths = expected["basin_routing_depths"][60]
+    first = result["first_flush"]
+    response = result["model_runs"][0]["depth_summary"]
+    assert set(result["basin_routing_depths"]) == {60}
+    assert {(row["aep"], row["duration_minutes"]) for row in result["runoff_table"]} == {("63.2%", 60)}
+    assert len(result["runoff_table"]) == 10
+    depths = result["basin_routing_depths"][60]
     ranked = sorted(depths.items(), key=lambda item: max(item[1]), reverse=True)
     assert first["pattern_rank"] == ranked[4][0] == response["critical_pattern_rank"]
     assert first["peak_depth_m"] == response["peak_depth_m"]
@@ -174,3 +171,15 @@ def test_first_flush_with_one_hour_main_design():
     assert result["first_flush"]["duration_minutes"] == 60
     assert result["first_flush"]["peak_water_level_m_ahd"] >= request["surface_level_m_ahd"]
     assert result["first_flush"]["total_infiltration_m3"] >= 0
+
+
+def test_first_flush_maintenance_uses_the_same_ensemble_and_response():
+    request = _fixture("design_request.json")
+    request.update(first_flush_calculation=True, design_drain_time_hours=72)
+    design = run_design_analysis(request)
+    maintenance = run_clogging_analysis({
+        **request, "catchments": [{}], "design_aep_percent": 63.2,
+        "critical_duration_minutes": 60, "critical_pattern_rank": 5,
+        "clogging_years": 1, "final_k_cl_m_per_day": 0.1, "final_l_cl_m": 0.1,
+    })
+    assert maintenance["timeline"][0]["depth_summary"] == design["model_runs"][0]["depth_summary"]

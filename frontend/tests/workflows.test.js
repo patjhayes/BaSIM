@@ -224,7 +224,7 @@ describe("primary clogging", () => {
 });
 
 describe("initial conditions and results", () => {
-  it("uses a visible one-hour main duration when first flush is enabled without selected durations", async () => {
+  it("selects and locks the first-flush storm and submits its median ensemble", async () => {
     app.close();
     app = await createApp({ designResult: { ...designResult, first_flush: {
       pattern_rank: 7, peak_water_level_m_ahd: 10.321,
@@ -232,15 +232,32 @@ describe("initial conditions and results", () => {
     } } });
     user = userEvent.setup({ document: app.document });
     setValue("inp-kh", 2);
-    for (const box of app.document.querySelectorAll("#duration-grid input:checked")) await user.click(box);
+    await user.selectOptions(el("inp-aeps"), "10");
     await user.click(el("inp-first-flush"));
+    expect(el("inp-aeps").value).toBe("63.2");
+    expect(el("inp-aeps").disabled).toBe(true);
+    expect([...app.document.querySelectorAll("#duration-grid input:checked")].map(box => box.value)).toEqual(["60"]);
+    expect([...app.document.querySelectorAll("#duration-grid input")].every(box => box.disabled)).toBe(true);
+    expect(el("duration-toggle-all").disabled).toBe(true);
+    app.window.toggleAllDurations();
+    expect([...app.document.querySelectorAll("#duration-grid input:checked")].map(box => box.value)).toEqual(["60"]);
     const body = await run();
     expect(body.first_flush_calculation).toBe(true);
+    expect(body.aep_percentages).toEqual([63.2]);
+    expect(body.design_aep_percent).toBe(63.2);
+    expect(body.pattern_rank).toBe(5);
     expect(body.durations_minutes).toEqual([60]);
     expect(app.document.querySelector('#duration-grid input[value="60"]').checked).toBe(true);
-    expect(el("first-flush-duration-notice").textContent).toContain("main design analysis");
     expect(el("first-flush-summary").textContent).toContain("10.321 m AHD");
     expect(el("first-flush-summary").textContent).toContain("12.34 m³");
+    app.window.clearResults();
+    expect(el("inp-aeps").disabled).toBe(true);
+    expect(el("duration-toggle-all").disabled).toBe(true);
+    await user.click(el("inp-first-flush"));
+    expect(el("inp-aeps").disabled).toBe(false);
+    expect(el("inp-aeps").value).toBe("10");
+    expect([...app.document.querySelectorAll("#duration-grid input:checked")].map(box => box.value)).toEqual(["30", "60"]);
+    expect(el("duration-toggle-all").disabled).toBe(false);
   });
 
   it("requests a design duration when none is selected and first flush is off", async () => {
@@ -250,7 +267,7 @@ describe("initial conditions and results", () => {
     expect(app.alerts).toContain("Select at least one storm duration for the main design analysis.");
   });
 
-  it("runs and displays the separately selected first-flush event", async () => {
+  it("runs and displays the first-flush event as the main analysis", async () => {
     app.close();
     app = await createApp({ designResult: {
       ...designResult, first_flush: {
@@ -263,7 +280,8 @@ describe("initial conditions and results", () => {
     await user.click(el("inp-first-flush"));
     const body = await run();
     expect(body.first_flush_calculation).toBe(true);
-    expect(body.durations_minutes).toEqual([30, 60]);
+    expect(body.durations_minutes).toEqual([60]);
+    expect(body.aep_percentages).toEqual([63.2]);
     expect(el("first-flush-summary").hidden).toBe(false);
     expect(el("first-flush-summary").textContent).toContain("pattern 7");
     expect(el("first-flush-summary").textContent).toContain("10.321 m AHD");
@@ -272,12 +290,17 @@ describe("initial conditions and results", () => {
   });
 
   it("disables first flush for uploaded hydrographs and restores the choice on return", async () => {
+    await user.selectOptions(el("inp-aeps"), "10");
     await user.click(el("inp-first-flush"));
     await user.click(app.document.querySelector('input[name="inflow-source"][value="external"]'));
     expect(el("inp-first-flush").disabled).toBe(true);
+    expect(el("inp-aeps").value).toBe("10");
+    expect(el("inp-aeps").disabled).toBe(false);
     await user.click(app.document.querySelector('input[name="inflow-source"][value="generated"]'));
     expect(el("inp-first-flush").disabled).toBe(false);
     expect(el("inp-first-flush").checked).toBe(true);
+    expect(el("inp-aeps").value).toBe("63.2");
+    expect(el("inp-aeps").disabled).toBe(true);
   });
 
   it("submits a groundwater-connected initial depth and renders results and GWL chart line", async () => {

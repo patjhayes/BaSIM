@@ -88,6 +88,7 @@ if (request.external_hydrographs?.length) {
   });
 } else {
   get("inp-first-flush").checked = !!request.first_flush_calculation;
+  get("inp-first-flush").dispatchEvent(new window.Event("change", { bubbles: true }));
 }
 await window.runSimulation();
 await window.runCloggingAnalysis();

@@ -53,7 +53,7 @@ def _scenario(name):
     if name == "first_flush":
         request.update(
             external_hydrographs=[], first_flush_calculation=True,
-            aep_percentages=[10], durations_minutes=[30], design_aep_percent=10,
+            aep_percentages=[63.2], durations_minutes=[60], design_aep_percent=63.2,
         )
     if name == "dem":
         dem = _dem()
@@ -80,8 +80,11 @@ def _scenario(name):
         )
     design = run_design_analysis(DesignAnalysisRequest.model_validate(request).model_dump())
     maintenance = CloggingAnalysisRequest.model_validate({
-        **request, "latitude": -31.95, "longitude": 115.86, "catchments": [],
-        "design_aep_percent": 5, "critical_duration_minutes": 120, "critical_pattern_rank": 4,
+        **request, "latitude": -31.95, "longitude": 115.86,
+        "catchments": [{}] if name == "first_flush" else [],
+        "design_aep_percent": 63.2 if name == "first_flush" else 5,
+        "critical_duration_minutes": 60 if name == "first_flush" else 120,
+        "critical_pattern_rank": 5 if name == "first_flush" else 4,
         "clogging_years": 1, "final_k_cl_m_per_day": 0.1, "final_l_cl_m": 0.1,
     })
     clogging = run_clogging_analysis(maintenance.model_dump())
@@ -159,6 +162,15 @@ def test_scenario_pdf_contains_real_result_and_fits_page(name, reports):
         assert f'{series["cumulative_structure_outflow_m3"][-1]:.4f}' in text
     if name == "first_flush":
         first_flush = scenario["design"]["first_flush"]
+        design_request = next(item["body"] for item in report["requests"] if item["type"] == "design")
+        maintenance_request = next(item["body"] for item in report["requests"] if item["type"] == "clogging")
+        assert design_request["aep_percentages"] == [63.2]
+        assert design_request["durations_minutes"] == [60]
+        assert design_request["pattern_rank"] == 5
+        assert maintenance_request["first_flush_calculation"] is True
+        assert maintenance_request["design_aep_percent"] == 63.2
+        assert maintenance_request["critical_duration_minutes"] == 60
+        assert maintenance_request["critical_pattern_rank"] == 5
         assert "First Flush Calculation - 1 EY, 1 hour" in text
         assert f'{first_flush["peak_water_level_m_ahd"]:.3f} m AHD' in text
         assert f'{first_flush["total_infiltration_m3"]:.2f} m3' in text

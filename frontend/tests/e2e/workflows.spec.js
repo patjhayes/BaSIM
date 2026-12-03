@@ -101,6 +101,30 @@ test("storm choices align labels left and controls right at desktop and mobile w
   expect(errors).toEqual([]);
 });
 
+test("first flush locks and runs only the 1 EY one-hour storm", async ({ page }) => {
+  const { calls, errors } = await setup(page);
+  await page.locator("#inp-aeps").selectOption("10");
+  await page.getByLabel("First Flush Calculation").check();
+  await expect(page.locator("#inp-aeps")).toHaveValue("63.2");
+  await expect(page.locator("#inp-aeps")).toBeDisabled();
+  await expect(page.locator('#duration-grid input[value="60"]')).toBeChecked();
+  await expect(page.locator("#duration-toggle-all")).toBeDisabled();
+  await expect(page.locator("#duration-grid input:checked")).toHaveCount(1);
+  await expect(page.locator("#duration-grid input:not(:disabled)")).toHaveCount(0);
+  await page.getByLabel("First Flush Calculation").uncheck();
+  await expect(page.locator("#inp-aeps")).toHaveValue("10");
+  await expect(page.locator("#inp-aeps")).toBeEnabled();
+  await expect(page.locator("#duration-grid input:checked")).toHaveCount(2);
+  await page.getByLabel("First Flush Calculation").check();
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#results-container")).toBeVisible();
+  expect(calls.find(call => call.type === "design").body).toMatchObject({
+    first_flush_calculation: true, aep_percentages: [63.2], design_aep_percent: 63.2,
+    durations_minutes: [60], pattern_rank: 5,
+  });
+  expect(errors).toEqual([]);
+});
+
 test("DEM upload shows real canvas overlays, live slider values and non-blocking warnings", async ({ page }) => {
   const { calls, errors } = await setup(page);
   await page.getByLabel("DEM Upload").check();

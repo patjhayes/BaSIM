@@ -657,6 +657,17 @@ footer a:hover { text-decoration: underline; }
 }
 
 /* ── Duration checkbox grid ─────────────────────────────────────────── */
+.dur-toggle {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: .72rem;
+  cursor: pointer;
+  color: var(--primary);
+  text-decoration: underline;
+}
+.dur-toggle:disabled { opacity: .5; cursor: not-allowed; }
+.duration-grid.storm-selection-locked { opacity: .55; }
 .duration-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));

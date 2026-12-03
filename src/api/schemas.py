@@ -117,6 +117,7 @@ class CloggingAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     final_k_cl_m_per_day: float = Field(gt=0)
     final_l_cl_m: float = Field(gt=0)
     use_live_data: bool = False
+    first_flush_calculation: bool = False
     climate_scenario: Optional[str] = None
     climate_epoch: Optional[int] = Field(None, ge=2030, le=2100)
     external_hydrographs: list[ExternalHydrographInput] = Field(default_factory=list, max_length=20)

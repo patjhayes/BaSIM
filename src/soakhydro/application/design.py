@@ -105,8 +105,6 @@ def _emit(progress: Optional[ProgressCallback], event: dict[str, Any]) -> None:
 def run_design_analysis(
     payload: DesignRequest | dict[str, Any],
     progress: Optional[ProgressCallback] = None,
-    *,
-    _first_flush_subrun: bool = False,
 ) -> dict[str, Any]:
     request = (
         payload if isinstance(payload, DesignRequest) else DesignRequest.model_validate(payload)
@@ -114,6 +112,11 @@ def run_design_analysis(
     _validate_request(request)
     if request.external_hydrographs:
         return _run_external_design(request, progress)
+    if request.first_flush_calculation:
+        request = request.model_copy(update={
+            "aep_percentages": [63.2], "design_aep_percent": 63.2,
+            "durations_minutes": [60], "pattern_rank": 5,
+        })
 
     geometry = request.stage_geometry()
     design_aep_percent = request.design_aep_percent or min(request.aep_percentages)
@@ -140,8 +143,8 @@ def run_design_analysis(
     )
     data_repo = DataRepository(
         use_live_data=request.use_live_data,
-        allow_sample_fallback=not _first_flush_subrun,
-        first_flush=_first_flush_subrun,
+        allow_sample_fallback=not request.first_flush_calculation,
+        first_flush=request.first_flush_calculation,
     )
     report = run_full_pipeline(
         project=project,
@@ -221,7 +224,7 @@ def run_design_analysis(
         if result_aep == design_aep and ensemble.results
         for result in ensemble.results
     ]
-    if _first_flush_subrun and (
+    if request.first_flush_calculation and (
         len(patterns_to_route) != 10
         or {item.pattern_rank for item in patterns_to_route} != set(range(1, 11))
     ):
@@ -467,24 +470,7 @@ def run_design_analysis(
     if request.scenario_name:
         result["scenario_name"] = request.scenario_name
     if request.first_flush_calculation:
-        _emit(progress, {"phase": "setup", "message": "Calculating the 1 EY, 1-hour first-flush ensemble…"})
-        first_flush_request = request.model_copy(update={
-            "first_flush_calculation": False,
-            "aep_percentages": [63.2],
-            "design_aep_percent": 63.2,
-            "durations_minutes": [60],
-            "pattern_rank": 5,
-        })
-
-        def first_flush_progress(event: dict[str, Any]) -> None:
-            if event.get("storm"):
-                event = {**event, "storm": f"First flush: {event['storm']}"}
-            _emit(progress, event)
-
-        first_flush_run = run_design_analysis(
-            first_flush_request, first_flush_progress, _first_flush_subrun=True
-        )
-        summary = first_flush_run["model_runs"][0]["depth_summary"]
+        summary = result["model_runs"][0]["depth_summary"]
         invert = geometry.invert_m_ahd if geometry is not None else request.surface_level_m_ahd
         result["first_flush"] = {
             "aep_percent": 63.2,
@@ -493,7 +479,7 @@ def run_design_analysis(
             "peak_depth_m": summary["peak_depth_m"],
             "peak_water_level_m_ahd": round(invert + summary["peak_depth_m"], 4),
             "total_infiltration_m3": summary["total_infiltration_m3"],
-            "warnings": first_flush_run["warnings"],
+            "warnings": result["warnings"],
         }
     return result
 

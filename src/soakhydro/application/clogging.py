@@ -46,6 +46,7 @@ class CloggingRequest(BasinGeometryRequest, CloggingOptions):
     final_k_cl_m_per_day: float
     final_l_cl_m: float
     use_live_data: bool = False
+    first_flush_calculation: bool = False
     climate_scenario: Optional[str] = None
     climate_epoch: Optional[int] = None
     external_hydrographs: list[dict[str, Any]] = Field(default_factory=list)
@@ -60,6 +61,11 @@ def prepare_clogging_analysis(
         geometry.max_storage_m3 if geometry is not None else
         basin_storage_m3_at_depth(length, width, slope, depth)
     )
+    if request.first_flush_calculation and (
+        request.external_hydrographs or request.design_aep_percent != 63.2
+        or request.critical_duration_minutes != 60 or request.critical_pattern_rank != 5
+    ):
+        raise ValueError("First-flush maintenance requires the generated 1 EY, 1-hour ensemble and median rank 5.")
     if request.external_hydrographs:
         return {
             "external_hydrographs": [
@@ -81,7 +87,7 @@ def prepare_clogging_analysis(
         catchments=tuple(item.to_domain() for item in request.catchments),
         settings=ProjectSettings(
             ae_ps=(design_aep,),
-            durations_minutes=DEFAULT_DURATIONS_MIN,
+            durations_minutes=(60,) if request.first_flush_calculation else DEFAULT_DURATIONS_MIN,
         ),
         additional_metadata={
             "project_name": request.project_name or "Clogging Assessment"
@@ -89,13 +95,21 @@ def prepare_clogging_analysis(
     )
     report = run_full_pipeline(
         project=project,
-        data_repo=DataRepository(use_live_data=request.use_live_data),
+        data_repo=DataRepository(
+            use_live_data=request.use_live_data,
+            allow_sample_fallback=not request.first_flush_calculation,
+            first_flush=request.first_flush_calculation,
+        ),
         aep_for_design=design_aep,
         pattern_rank=request.critical_pattern_rank,
         climate_scenario=request.climate_scenario,
         climate_epoch=request.climate_epoch,
         progress=progress,
     )
+    if request.first_flush_calculation:
+        ensemble = report.ensembles.get((design_aep, 60))
+        if ensemble is None or {item.pattern_rank for item in ensemble.results} != set(range(1, 11)):
+            raise ValueError("First-flush maintenance requires all 10 one-hour 1 EY temporal patterns and rainfall data.")
     return {
         "design_aep": design_aep,
         "report": report,

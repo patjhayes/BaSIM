@@ -1327,6 +1327,7 @@ document.getElementById("duration-grid").addEventListener("change", () => {
 });
 
 function toggleAllDurations() {
+  if (resultsLocked || (document.getElementById("inp-first-flush").checked && !usingExternalHydrographs())) return;
   const boxes = document.querySelectorAll("#duration-grid input[type=checkbox]");
   const allChecked = Array.from(boxes).every((b) => b.checked);
   boxes.forEach((b) => (b.checked = !allChecked));
@@ -1417,16 +1418,42 @@ function usingExternalHydrographs() {
   return document.querySelector('input[name="inflow-source"]:checked')?.value === "external";
 }
 
+let savedStormSelection = null;
+function updateFirstFlushMode() {
+  const active = document.getElementById("inp-first-flush").checked && !usingExternalHydrographs();
+  const aep = document.getElementById("inp-aeps");
+  const boxes = Array.from(document.querySelectorAll("#duration-grid input[type=checkbox]"));
+  if (active && savedStormSelection === null) {
+    savedStormSelection = { aep: aep.value, durations: getSelectedDurations() };
+  }
+  if (active) {
+    aep.value = "63.2";
+    boxes.forEach(box => { box.checked = box.value === "60"; });
+  } else if (savedStormSelection !== null) {
+    aep.value = savedStormSelection.aep;
+    boxes.forEach(box => { box.checked = savedStormSelection.durations.includes(Number(box.value)); });
+    savedStormSelection = null;
+  }
+  aep.disabled = active || resultsLocked;
+  boxes.forEach(box => { box.disabled = active || resultsLocked; });
+  document.getElementById("duration-toggle-all").disabled = active || resultsLocked;
+  document.getElementById("duration-grid").classList.toggle("storm-selection-locked", active || resultsLocked);
+  document.getElementById("first-flush-duration-notice").textContent = active
+    ? "First flush uses 1 EY and 1 hour; previous storm selections return when it is turned off." : "";
+}
+
 function wireExternalHydrographInput() {
   const panel = document.getElementById("external-hydrograph-input");
   function updateSource() {
     const external = usingExternalHydrographs();
     panel.hidden = !external;
     document.getElementById("inp-first-flush").disabled = external || resultsLocked;
+    updateFirstFlushMode();
   }
   document.querySelectorAll('input[name="inflow-source"]').forEach((input) => {
     input.addEventListener("change", updateSource);
   });
+  document.getElementById("inp-first-flush").addEventListener("change", updateFirstFlushMode);
   updateSource();
 }
 
@@ -1487,14 +1514,8 @@ async function runSimulation() {
   const selectedAEPs = Array.from(aepSelect.selectedOptions).map((o) => parseFloat(o.value));
   const durations = getSelectedDurations();
   if (!usingExternalHydrographs() && !durations.length) {
-    if (!document.getElementById("inp-first-flush").checked) {
-      alert("Select at least one storm duration for the main design analysis.");
-      return;
-    }
-    document.querySelector('#duration-grid input[value="60"]').checked = true;
-    durations.push(60);
-    document.getElementById("first-flush-duration-notice").textContent =
-      "No design duration was selected, so 1 hour was selected for the main design analysis. The 1 EY first-flush event is calculated separately.";
+    alert("Select at least one storm duration for the main design analysis.");
+    return;
   }
   const btn = document.getElementById("btn-run");
   btn.disabled = true;
@@ -1535,7 +1556,7 @@ async function runSimulation() {
     design_gwl_m_ahd: parseFloat(document.getElementById("inp-design-gwl").value),
     initial_depth_m: parseFloat(document.getElementById("inp-initial-depth").value),
     base_aquifer_level_m_ahd: parseFloat(document.getElementById("inp-base-aquifer-lvl").value),
-    pattern_rank: 4,
+    pattern_rank: !usingExternalHydrographs() && document.getElementById("inp-first-flush").checked ? 5 : 4,
     first_flush_calculation: !usingExternalHydrographs() && document.getElementById("inp-first-flush").checked,
     design_aep_percent: designAep,
     basin_base_length_m: parseFloat(document.getElementById("inp-basin-length").value),
@@ -1847,6 +1868,7 @@ function setInputsLocked(locked) {
     updateBasinCloggedInputs();
     document.getElementById("inp-first-flush").disabled = usingExternalHydrographs();
   }
+  updateFirstFlushMode();
   const lockBar = document.getElementById("results-lock-bar");
   if (lockBar) lockBar.style.display = locked ? "flex" : "none";
 }
@@ -2262,7 +2284,8 @@ async function runCloggingAnalysis() {
         catchments: lastSimRequest.catchments,
         design_aep_percent: lastSimRequest.design_aep_percent,
         critical_duration_minutes: cd,
-        critical_pattern_rank: cr,
+        critical_pattern_rank: lastSimRequest.first_flush_calculation ? 5 : cr,
+        first_flush_calculation: !!lastSimRequest.first_flush_calculation,
         basin_base_length_m: lastSimRequest.basin_base_length_m,
         basin_base_width_m: lastSimRequest.basin_base_width_m,
         basin_side_slope_ratio: lastSimRequest.basin_side_slope_ratio,
