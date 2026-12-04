@@ -136,6 +136,17 @@ def test_recharge_mass_is_conserved():
     )
 
 
+@pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0])
+def test_alpha_partitions_infiltration_once_between_vadose_fill_and_recharge(alpha):
+    basin = _make_basin(theta_deficit=0.2, D_gw=0.2, Ks=1e-4,
+                        Sy=0.15, mound_rise_alpha=alpha)
+    for step in range(120):
+        basin.step(dt=300, current_ponding_depth=1 if step < 60 else 0.2,
+                   available_water_depth=1)
+        assert basin.F == pytest.approx(min(basin.F, 0.2 * 0.2) + basin.cum_recharge, abs=1e-12)
+    assert basin.cum_recharge > 0
+
+
 def test_no_mound_burst():
     """The mound must rise gradually, not spike in a single timestep.
 

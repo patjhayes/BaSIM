@@ -91,7 +91,10 @@ def route_through_basin(
     batter_clogged_k_m_per_day: Optional[float] = None,
     batter_clogged_thickness_m: Optional[float] = None,
     initial_depth_m: float = 0.0,
+    mound_rise_alpha: float = 0.0,
 ) -> SoakwellTimeSeries:
+    if not math.isfinite(mound_rise_alpha) or mound_rise_alpha < 0:
+        raise ValueError("mound_rise_alpha must be finite and nonnegative.")
     if clogging_mode not in ("uniform", "base_only", "separate"):
         raise ValueError("Invalid clogging mode.")
     if clogging_mode == "separate" and (
@@ -158,6 +161,7 @@ def route_through_basin(
         L=base_length_m,
         W=base_width_m,
         D_gw=depth_to_groundwater_m,
+        mound_rise_alpha=mound_rise_alpha,
         Kh=adjusted_horizontal_k_m_per_s,
         k_cl=clog_k_m_per_s,
         l_cl=clogged_thickness_m if use_clogged_layer else None,
@@ -244,13 +248,13 @@ def route_through_basin(
                 return available - flux * base_area * dt_s >= mound_storage - 1e-9
         if geometry is None:
             infiltration_flux = engine.step(dt_s, ponding_head, available_depth,
-                                            limit_available_to_base=standing_water_mode,
+                                            limit_available_to_base=True,
                                             mound_fits_surface=mound_fits_surface)
         else:
             area = (geometry.wetted_area(depth_before) if basin_side_infil_enabled
                     else geometry.plan_area(depth_before))
             infiltration_flux = engine.step(dt_s, ponding_head, available_depth, area,
-                                            limit_available_to_base=standing_water_mode,
+                                            limit_available_to_base=True,
                                             mound_fits_surface=mound_fits_surface)
         infiltration_volume = infiltration_flux * base_area * dt_s
         stored = available - infiltration_volume

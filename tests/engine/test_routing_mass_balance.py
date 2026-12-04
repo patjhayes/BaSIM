@@ -220,3 +220,57 @@ def test_clean_or_permeable_batters_infiltrate_more(irregular):
     assert base.cumulative_infiltration_m3[20] > uniform.cumulative_infiltration_m3[20]
     assert base.time_minutes[-1] < uniform.time_minutes[-1]
     assert max(separate.depth_m) == pytest.approx(max(base.depth_m), rel=0.02)
+
+
+@pytest.mark.parametrize("alpha", [0.0, 0.5, 1.0])
+@pytest.mark.parametrize("irregular", [False, True])
+def test_alpha_surface_balance_with_initial_storage_clogging_and_outlet(alpha, irregular):
+    geometry = StageStorageGeometry([
+        StageStoragePoint(10, 40, 0, 40),
+        StageStoragePoint(11.2, 120, 96, 130),
+    ]) if irregular else None
+    result = _route(
+        _synthetic_hydrograph(peak_cms=0.05, n_steps=40),
+        geometry=geometry, initial_depth_m=0.2, mound_rise_alpha=alpha,
+        use_clogged_layer=True, clogged_k_m_per_day=0.2, clogged_thickness_m=0.1,
+        hydraulic_structures=[{"type": "weir", "weir_crest_level_m_ahd": 10.5,
+                               "weir_length_m": 1.0, "weir_lining": "concrete"}],
+    )
+    for i, inflow in enumerate(result.cumulative_inflow_m3):
+        assert result.storage_volume_m3[i] >= -1e-6
+        assert result.initial_storage_m3 + inflow == pytest.approx(
+            result.storage_volume_m3[i] + result.cumulative_infiltration_m3[i]
+            + result.cumulative_structure_outflow_m3[i] + result.cumulative_overflow_m3[i],
+            abs=3e-6,
+        )
+
+
+def test_alpha_changes_cap_sensitive_run_and_dry_batter_does_not_overdraw():
+    rates = [0.05] * 48 + [0.01] * 48 + [0.0] * 48
+    hydro = HydrographResult(AEP.AEP_5, 720, 1, rates, 5, max(rates), sum(rates) * 300, 0)
+    args = dict(hydrograph=hydro, base_length_m=8, base_width_m=5,
+                side_slope_ratio=4, max_depth_m=1.2, vertical_k_mm_per_hr=100,
+                horizontal_k_mm_per_hr=10, design_drain_time_hours=4,
+                soil_moderation_factor=1, initial_moisture_deficit=0.2,
+                capillary_suction_head_m=0.15, specific_yield=0.15,
+                surface_level_m_ahd=10, design_gwl_m_ahd=9.8,
+                base_aquifer_level_m_ahd=0, use_clogged_layer=False,
+                clogged_k_m_per_day=None, clogged_thickness_m=None)
+    default = route_through_basin(**args)
+    assert default == route_through_basin(**args, mound_rise_alpha=0)
+    permissive = route_through_basin(**args, mound_rise_alpha=1)
+    assert max(permissive.mound_height_m) > max(default.mound_height_m)
+    assert max(permissive.depth_m) < max(default.depth_m)
+    for result in (default, permissive):
+        for i, inflow in enumerate(result.cumulative_inflow_m3):
+            assert result.storage_volume_m3[i] >= -1e-6
+            assert inflow == pytest.approx(result.storage_volume_m3[i] + result.cumulative_infiltration_m3[i],
+                                           abs=2e-6)
+
+    dry_rates = [0.001] * 6 + [0.0] * 30
+    dry = HydrographResult(AEP.AEP_5, 180, 1, dry_rates, 5, max(dry_rates),
+                           sum(dry_rates) * 300, 0)
+    result = route_through_basin(**{**args, "hydrograph": dry, "vertical_k_mm_per_hr": 10},
+                                 mound_rise_alpha=1)
+    assert min(result.storage_volume_m3) >= -1e-6
+    assert result.cumulative_infiltration_m3[-1] <= result.cumulative_inflow_m3[-1] + 1e-6

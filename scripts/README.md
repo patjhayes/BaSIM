@@ -35,10 +35,25 @@ Use `--global-search` for seeded differential evolution instead of Powell.
 Each parameter has a numeric `value`, optional `free` flag, and `[min,max]`
 `bounds` for free parameters. Available parameters are
 `vertical_k_mm_per_hr`, `horizontal_k_mm_per_hr`, `specific_yield`,
-`clogged_k_m_per_day`, `batter_clogged_k_m_per_day`, and
+`clogged_k_m_per_day`, `batter_clogged_k_m_per_day`, `mound_rise_alpha`, and
 `runoff_coefficient`; the last overrides per-event rainfall coefficients.
 Conductivities must be positive, specific yield in `(0,1]`, and runoff
 coefficient in `[0,1]`. Enable clogging and supply thicknesses in `routing`.
+
+`mound_rise_alpha` is an optional, nonnegative calibration parameter, not a
+directly measured soil property. Its mound cap is
+`H_cap = D_gw + alpha * h`, where `h` is ponding head; the existing
+groundwater-connected case uses the engine's separate cap. Omit alpha to retain
+the default of zero, or set `{"value": 0, "free": true, "bounds": [0, 1]}`
+to calibrate it. Bounds default to `[0, 1]` and can be changed to any
+nonnegative increasing interval containing the selected value. Summary and
+parameter JSON exports include the selected value, free flag and bounds; old
+parameter files remain usable when alpha is omitted in the configuration.
+For a free alpha, the tool compares simulated stages at observation times at the
+two bounds, holding other fitted parameters fixed. It warns if no difference is
+detectable at the router's 0.0001 m stage precision: the cap may be inactive and
+alpha may not be identifiable. This is a limited sensitivity check, not proof
+that the cap never activates or that a detectable parameter is identifiable.
 
 Geometry can instead specify `mode: "stage_storage"` or `"dem"` and
 `stage_storage_csv`: the CSV contains `elevation_m_ahd,area_m2` and optional

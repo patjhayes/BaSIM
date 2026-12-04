@@ -24,7 +24,8 @@
     "vertical_k_mm_per_hr": {"value": 50, "free": false},
     "horizontal_k_mm_per_hr": {"value": 250, "free": false},
     "specific_yield": {"value": 0.25, "free": false},
-    "clogged_k_m_per_day": {"value": 0.3, "free": true, "bounds": [0.02, 2]}
+    "clogged_k_m_per_day": {"value": 0.3, "free": true, "bounds": [0.02, 2]},
+    "mound_rise_alpha": {"value": 0, "free": false, "bounds": [0, 1]}
   },
   "optimization": {"objective": "rmse", "max_iterations": 300},
   "events": [

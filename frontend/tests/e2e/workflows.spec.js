@@ -74,6 +74,20 @@ async function inputSlider(page, selector, value) {
   }, value);
 }
 
+test("mound rise slider is visible, updates its value and submits it", async ({ page }) => {
+  const { calls, errors } = await setup(page);
+  const slider = page.locator("#inp-mound-rise-alpha");
+  await expect(slider).toBeVisible();
+  await expect(slider).toHaveValue("0");
+  await inputSlider(page, "#inp-mound-rise-alpha", 0.65);
+  await expect(page.locator("#mound-rise-alpha-value")).toHaveText("0.65");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#results-container")).toBeVisible();
+  expect(calls.find(call => call.type === "design").body.mound_rise_alpha).toBe(0.65);
+  await expect(slider).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
 test("storm choices align labels left and controls right at desktop and mobile widths", async ({ page }) => {
   const { errors } = await setup(page);
   for (const width of [1440, 375]) {

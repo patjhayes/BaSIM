@@ -373,6 +373,12 @@
           </div>
 
         <h4 style="font-size:.82rem;color:var(--primary); margin-top: 1.2rem;">Groundwater Parameters</h4>
+        <div class="field" style="margin-top:.45rem">
+          <label for="inp-mound-rise-alpha">Mound rise factor &alpha;: <output id="mound-rise-alpha-value" for="inp-mound-rise-alpha">0.00</output></label>
+          <input type="range" id="inp-mound-rise-alpha" min="0" max="1" step="0.05" value="0" aria-describedby="mound-rise-alpha-help" />
+          <div style="display:flex;justify-content:space-between;font-size:.73rem;color:var(--muted)"><span>0 &mdash; conservative default</span><span>1 &mdash; less conservative</span></div>
+          <p id="mound-rise-alpha-help" style="font-size:.75rem;color:var(--muted)">Higher values allow the modelled mound to rise further into ponded water and may reduce predicted ponding. This is a calibration assumption, not a measured soil property; it does not apply to the groundwater-connected approximation. <a href="/help.html#mound-rise-alpha" target="_blank" rel="noopener">Read the limitations</a>.</p>
+        </div>
         <div class="row" style="margin-top:.45rem">
           <div class="field">
             <label>Specific Yield (Sy)</label>

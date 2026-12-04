@@ -37,6 +37,7 @@ class CloggingRequest(BasinGeometryRequest, CloggingOptions):
     initial_moisture_deficit: float
     capillary_suction_head_m: float
     specific_yield: float
+    mound_rise_alpha: float = Field(0.0, ge=0, le=1, allow_inf_nan=False)
     vertical_k_mm_per_hr: float
     horizontal_k_mm_per_hr: Optional[float] = None
     soil_moderation_factor: float = Field(0.5, gt=0)
@@ -176,6 +177,7 @@ def route_clogging_year(
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
+            mound_rise_alpha=request.mound_rise_alpha,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -274,6 +276,7 @@ def _route_external_clogging_year(
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
+            mound_rise_alpha=request.mound_rise_alpha,
         )
         routed.append((external, hydrograph, timeseries))
 

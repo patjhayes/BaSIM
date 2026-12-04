@@ -68,6 +68,7 @@ class DesignRequest(BasinGeometryRequest, CloggingOptions):
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
     capillary_suction_head_m: Optional[float] = Field(None, ge=0)
     specific_yield: Optional[float] = Field(None, ge=0)
+    mound_rise_alpha: float = Field(0.0, ge=0, le=1, allow_inf_nan=False)
     basin_side_infil_enabled: bool = True
     use_live_data: bool = False
     hydraulic_structures: list[HydraulicStructureInput] = Field(default_factory=list)
@@ -271,6 +272,7 @@ def run_design_analysis(
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
+            mound_rise_alpha=request.mound_rise_alpha,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -535,6 +537,7 @@ def _run_external_design(
             batter_clogged_k_m_per_day=request.batter_clogged_k_m_per_day,
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
+            mound_rise_alpha=request.mound_rise_alpha,
         )
         routed.append((external, hydrograph, timeseries))
         _emit(

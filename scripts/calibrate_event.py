@@ -32,6 +32,7 @@ from soakhydro.models.results import HydrographResult
 PARAMETERS = {
     "vertical_k_mm_per_hr", "horizontal_k_mm_per_hr", "specific_yield",
     "clogged_k_m_per_day", "batter_clogged_k_m_per_day", "runoff_coefficient",
+    "mound_rise_alpha",
 }
 DISCLAIMER = "For software research and validation purposes only — not for design, operational, or calibration reliance."
 
@@ -304,6 +305,8 @@ def _validate_parameters(parameters: dict[str, Any], routing: dict[str, Any]) ->
             raise ValueError(f"{name} must be positive.")
     if "runoff_coefficient" in values and not 0 <= values["runoff_coefficient"] <= 1:
         raise ValueError("runoff_coefficient must lie between 0 and 1.")
+    if values.get("mound_rise_alpha", 0) < 0:
+        raise ValueError("mound_rise_alpha must be nonnegative.")
     mode = routing.get("clogging_mode", "uniform")
     if mode not in ("uniform", "base_only", "separate"):
         raise ValueError("Invalid clogging_mode.")
@@ -360,6 +363,7 @@ def _simulate(
         batter_clogged_k_m_per_day=parameters.get("batter_clogged_k_m_per_day"),
         batter_clogged_thickness_m=routing.get("batter_clogged_thickness_m"),
         initial_depth_m=initial_depth,
+        mound_rise_alpha=parameters.get("mound_rise_alpha", 0.0),
     )
     # Legacy dry-start routing labels each completed step at its start time.
     # Standing-water routing instead includes a genuine initial sample at t=0.
@@ -469,6 +473,13 @@ def run(config: dict[str, Any], config_dir: Path, mode: str, output: Path,
     parameter_config = config["parameters"]
     if not isinstance(parameter_config, dict):
         raise ValueError("parameters must be an object.")
+    alpha_spec = parameter_config.get("mound_rise_alpha", {"value": 0.0})
+    alpha_bounds = alpha_spec.get("bounds", [0.0, 1.0])
+    if not isinstance(alpha_bounds, (list, tuple)) or len(alpha_bounds) != 2:
+        raise ValueError("mound_rise_alpha: specify [min, max] bounds.")
+    alpha_bounds = [_finite(x, "mound_rise_alpha bounds") for x in alpha_bounds]
+    if alpha_bounds[0] < 0 or alpha_bounds[0] >= alpha_bounds[1]:
+        raise ValueError("mound_rise_alpha: bounds must be nonnegative and increasing.")
     if mode == "validate":
         assert params_path is not None
         with params_path.open(encoding="utf-8") as handle:
@@ -476,11 +487,19 @@ def run(config: dict[str, Any], config_dir: Path, mode: str, output: Path,
         if not isinstance(saved, dict) or not isinstance(saved.get("best_parameters"), dict):
             raise ValueError("Parameter file must contain a best_parameters object.")
         expected = set(parameter_config)
-        if set(saved["best_parameters"]) != expected:
+        saved_parameters = dict(saved["best_parameters"])
+        if "mound_rise_alpha" not in expected:
+            if saved_parameters.get("mound_rise_alpha", 0.0) != 0.0:
+                raise ValueError("Saved mound_rise_alpha requires a matching configured parameter.")
+            saved_parameters.pop("mound_rise_alpha", None)
+        if set(saved_parameters) != expected:
             raise ValueError("Saved parameters must exactly match all configured parameter names.")
-        parameters = _validate_parameters(saved["best_parameters"], routing)
+        parameters = _validate_parameters(saved_parameters, routing)
     else:
         parameters = _validate_parameters({name: spec["value"] for name, spec in parameter_config.items()}, routing)
+    parameters.setdefault("mound_rise_alpha", 0.0)
+    if not alpha_bounds[0] <= parameters["mound_rise_alpha"] <= alpha_bounds[1]:
+        raise ValueError("mound_rise_alpha: bounds must contain the selected value.")
     event_configs = config["events"]
     if not isinstance(event_configs, list) or not event_configs:
         raise ValueError("events must be a nonempty list.")
@@ -523,7 +542,7 @@ def run(config: dict[str, Any], config_dir: Path, mode: str, output: Path,
         bounds = []
         for name in free:
             spec = parameter_config[name]
-            raw = spec.get("bounds")
+            raw = spec.get("bounds", alpha_bounds if name == "mound_rise_alpha" else None)
             if not isinstance(raw, (list, tuple)) or len(raw) != 2:
                 raise ValueError(f"{name}: specify [min, max] bounds.")
             low, high = (_finite(x, f"{name} bounds") for x in raw)
@@ -560,6 +579,24 @@ def run(config: dict[str, Any], config_dir: Path, mode: str, output: Path,
                        "objective": objective_name, "value": float(result.fun),
                        "evaluations": int(result.nfev), "message": str(result.message)}
 
+    warnings = []
+    if mode == "optimize" and alpha_spec.get("free", False):
+        sensitive = False
+        for event in events:
+            low_sim = _simulate(event, geometry, dimensions, routing,
+                                {**parameters, "mound_rise_alpha": alpha_bounds[0]})
+            high_sim = _simulate(event, geometry, dimensions, routing,
+                                 {**parameters, "mound_rise_alpha": alpha_bounds[1]})
+            if not np.array_equal(low_sim["obs_sim"], high_sim["obs_sim"]):
+                sensitive = True
+                break
+        if not sensitive:
+            warnings.append(
+                "mound_rise_alpha has no detectable effect on simulated stage at observation times "
+                "between its bounds, at the router's output precision. The cap may not activate, "
+                "and alpha may not be identifiable; this comparison does not prove either."
+            )
+
     results = {}
     simulations = {}
     for event in events:
@@ -575,6 +612,12 @@ def run(config: dict[str, Any], config_dir: Path, mode: str, output: Path,
         }
     summary = {
         "mode": mode, "best_parameters": parameters, "optimization": fit_details,
+        "mound_rise_alpha_settings": {
+            "value": parameters["mound_rise_alpha"],
+            "free": bool(alpha_spec.get("free", False)),
+            "bounds": alpha_bounds,
+        },
+        "warnings": warnings,
         "events": results,
         "mean_rmse_m": float(np.mean([item["metrics"]["rmse_m"] for item in results.values()])),
         "disclaimer": DISCLAIMER,
@@ -586,7 +629,9 @@ def run(config: dict[str, Any], config_dir: Path, mode: str, output: Path,
         json.dump(summary, handle, indent=2, allow_nan=False)
         handle.write("\n")
     with (output / "best_params.json").open("w", encoding="utf-8") as handle:
-        json.dump({"best_parameters": parameters}, handle, indent=2, allow_nan=False)
+        json.dump({"best_parameters": parameters,
+                   "mound_rise_alpha_settings": summary["mound_rise_alpha_settings"]},
+                  handle, indent=2, allow_nan=False)
         handle.write("\n")
     return summary
 
@@ -605,6 +650,8 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, KeyError, OSError, RuntimeError) as exc:
         parser.exit(2, f"Calibration error: {exc}\n")
     print(f"{args.mode}: mean RMSE = {summary['mean_rmse_m']:.4f} m; outputs in {args.output_dir}")
+    for warning in summary["warnings"]:
+        print(f"Warning: {warning}", file=sys.stderr)
     return 0
 
 

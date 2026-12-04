@@ -1067,6 +1067,9 @@
       }
     });
     document.getElementById("inp-basin-param-mode").addEventListener("change", updateBasinAdvancedMode);
+    document.getElementById("inp-mound-rise-alpha").addEventListener("input", (event) => {
+      document.getElementById("mound-rise-alpha-value").textContent = Number(event.target.value).toFixed(2);
+    });
     ["inp-design-gwl", "inp-surface-lvl"].forEach(id =>
       document.getElementById(id).addEventListener("input", updateGroundwaterNotice));
     const useCloggedEl = document.getElementById("inp-basin-use-clogged");
@@ -1566,6 +1569,7 @@ async function runSimulation() {
     initial_moisture_deficit: parseFloat(document.getElementById("inp-basin-deficit").value),
     capillary_suction_head_m: parseFloat(document.getElementById("inp-basin-suction").value),
     specific_yield: parseFloat(document.getElementById("inp-basin-specific-yield").value),
+    mound_rise_alpha: parseFloat(document.getElementById("inp-mound-rise-alpha").value),
     basin_side_infil_enabled: !!document.getElementById("inp-basin-side-infil")?.checked,
     basin_use_clogged_layer: !!document.getElementById("inp-basin-use-clogged")?.checked,
     basin_clogged_k_m_per_day: parseFloat(document.getElementById("inp-basin-clogged-k")?.value || 0.1),
@@ -1725,7 +1729,7 @@ function renderResults(data) {
   updateResultTabLabels(resultStructureType);
   document.getElementById("placeholder").style.display = "none";
   document.getElementById("results-container").style.display = "block";
-  document.getElementById("run-condition-badge").textContent = `Main simulation: ${primaryRunCondition(lastSimRequest)}`;
+  document.getElementById("run-condition-badge").textContent = `Main simulation: ${primaryRunCondition(lastSimRequest)}; mound rise factor = ${lastSimRequest.mound_rise_alpha}`;
   document.getElementById("clogging-start-condition").textContent = `Year 0 starting condition: ${primaryRunCondition(lastSimRequest)}`;
   destroyCharts();
 
@@ -2298,6 +2302,7 @@ async function runCloggingAnalysis() {
         initial_moisture_deficit: lastSimRequest.initial_moisture_deficit,
         capillary_suction_head_m: lastSimRequest.capillary_suction_head_m,
         specific_yield: lastSimRequest.specific_yield,
+        mound_rise_alpha: lastSimRequest.mound_rise_alpha,
         vertical_k_mm_per_hr: lastSimRequest.vertical_k_mm_per_hr,
         horizontal_k_mm_per_hr: lastSimRequest.horizontal_k_mm_per_hr,
         soil_moderation_factor: lastSimRequest.soil_moderation_factor,
@@ -2957,6 +2962,7 @@ function generateReport() {
     // ── 4. Groundwater ──
     heading("4. Groundwater");
     kv("Specific yield (Sy)", sy);
+    kv("Mound rise factor (alpha)", lastSimRequest.mound_rise_alpha);
     kv("Basin invert level", `${stageGeometry ? stageGeometry.invert_m_ahd : invertLvl} m AHD`);
     kv("Design groundwater level", `${gwl} m AHD`);
     const ambientDepth = Math.max(0, lastSimRequest.design_gwl_m_ahd - lastSimRequest.surface_level_m_ahd);

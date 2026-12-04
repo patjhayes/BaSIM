@@ -49,6 +49,7 @@ set("inp-surface-lvl", request.surface_level_m_ahd);
 set("inp-design-gwl", request.design_gwl_m_ahd);
 set("inp-base-aquifer-lvl", request.base_aquifer_level_m_ahd);
 set("inp-initial-depth", request.initial_depth_m || 0);
+set("inp-mound-rise-alpha", request.mound_rise_alpha ?? 0);
 if (scenario.dem) {
   window.setGeometryMode("dem");
   set("dem-epsg", 7850);

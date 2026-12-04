@@ -163,3 +163,98 @@ def test_cli_yaml_and_global_optimization(tmp_path, twin):
     summary = json.loads((output / "calibration_summary.json").read_text(encoding="utf-8"))
     assert summary["optimization"]["method"] == "differential_evolution"
     assert summary["optimization"]["objective"] == "rmse_plus_peak"
+
+
+def test_alpha_default_fixed_and_legacy_validation(tmp_path, twin, monkeypatch):
+    import soakhydro.hydraulics.routing as routing
+
+    original = routing.GAH3D_Basin
+    seen = []
+
+    def capture(*args, **kwargs):
+        seen.append(kwargs["mound_rise_alpha"])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(routing, "GAH3D_Basin", capture)
+    geometry, dimensions = calibration._geometry(twin["geometry"], tmp_path)
+    event = calibration._load_event(twin["events"][0], tmp_path, 10)
+    params = {name: spec["value"] for name, spec in twin["parameters"].items()}
+    implicit = calibration._simulate(event, geometry, dimensions, twin["routing"], params)
+    explicit = calibration._simulate(event, geometry, dimensions, twin["routing"],
+                                     {**params, "mound_rise_alpha": 0})
+    np.testing.assert_array_equal(implicit["stage"], explicit["stage"])
+    np.testing.assert_array_equal(implicit["mound"], explicit["mound"])
+    seen.clear()
+    default = calibration.run(twin, tmp_path, "single", tmp_path / "default")
+    assert seen == [0.0]
+    assert default["mound_rise_alpha_settings"] == {"value": 0.0, "free": False, "bounds": [0, 1]}
+    twin["parameters"]["mound_rise_alpha"] = {"value": 0.4, "bounds": [0, 0.8]}
+    fixed = calibration.run(twin, tmp_path, "single", tmp_path / "fixed")
+    assert seen[-1] == 0.4
+    assert fixed["best_parameters"]["mound_rise_alpha"] == 0.4
+    saved = json.loads((tmp_path / "fixed" / "best_params.json").read_text(encoding="utf-8"))
+    assert saved["mound_rise_alpha_settings"] == {"value": 0.4, "free": False, "bounds": [0, 0.8]}
+    twin["events"][0]["role"] = "validation"
+    del twin["parameters"]["mound_rise_alpha"]
+    legacy = {key: value for key, value in default["best_parameters"].items()
+              if key != "mound_rise_alpha"}
+    path = tmp_path / "legacy.json"
+    path.write_text(json.dumps({"best_parameters": legacy}), encoding="utf-8")
+    validated = calibration.run(twin, tmp_path, "validate", tmp_path / "legacy", path)
+    assert validated["best_parameters"]["mound_rise_alpha"] == 0
+    assert seen[-1] == 0
+
+
+def test_alpha_fit_and_engine_propagation(tmp_path, twin, monkeypatch):
+    import soakhydro.hydraulics.routing as routing
+
+    n = 144
+    nodes = np.array([0] + [0.05] * 48 + [0.01] * 48 + [0.0] * 48)
+    rates = (nodes[:-1] + nodes[1:]) / 2
+    hydro = HydrographResult(AEP.AEP_5, n * 5, 1, rates.tolist(), 5,
+                             float(max(rates)), float(sum(rates) * 300), 5)
+    true_alpha = 0.4
+    routed = route_through_basin(hydro, 8, 5, 4, 1.2, 100, 10, 4, 1, 0.2,
+                                0.15, 0.15, 10, 9.8, 0, False, None, None,
+                                mound_rise_alpha=true_alpha)
+    write_series(tmp_path / "stage.csv", "level_m_ahd", 10 + np.array([0] + routed.depth_m[:n]))
+    write_series(tmp_path / "flow.csv", "discharge_cms", nodes)
+    twin["events"][0]["end"] = "2025-01-01T12:00:00"
+    twin["routing"].update(design_gwl_m_ahd=9.8, soil_moderation_factor=1,
+                           use_clogged_layer=False)
+    twin["parameters"] = {
+        "vertical_k_mm_per_hr": {"value": 100},
+        "horizontal_k_mm_per_hr": {"value": 10},
+        "specific_yield": {"value": 0.15},
+        "mound_rise_alpha": {"value": 0.1, "free": True, "bounds": [0.1, 0.8]},
+    }
+    original = routing.GAH3D_Basin
+    seen = []
+
+    def capture(*args, **kwargs):
+        seen.append(kwargs["mound_rise_alpha"])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(routing, "GAH3D_Basin", capture)
+    result = calibration.run(twin, tmp_path, "optimize", tmp_path / "fit-alpha")
+    assert result["best_parameters"]["mound_rise_alpha"] == pytest.approx(true_alpha, abs=0.01)
+    assert result["mound_rise_alpha_settings"]["bounds"] == [0.1, 0.8]
+    assert result["warnings"] == []
+    assert len(set(seen)) > 2
+    assert result["best_parameters"]["mound_rise_alpha"] in seen
+    twin["events"][0]["role"] = "validation"
+    validated = calibration.run(twin, tmp_path, "validate", tmp_path / "validate-alpha",
+                                tmp_path / "fit-alpha" / "best_params.json")
+    assert validated["best_parameters"] == result["best_parameters"]
+    assert seen[-1] == result["best_parameters"]["mound_rise_alpha"]
+
+
+def test_alpha_unidentifiable_warning_and_bounds(tmp_path, twin):
+    twin["parameters"]["mound_rise_alpha"] = {"value": 0, "free": True}
+    twin["parameters"]["clogged_k_m_per_day"]["free"] = False
+    result = calibration.run(twin, tmp_path, "optimize", tmp_path / "insensitive")
+    assert "no detectable effect" in result["warnings"][0]
+    assert result["mound_rise_alpha_settings"]["bounds"] == [0, 1]
+    twin["parameters"]["mound_rise_alpha"]["bounds"] = [-1, 1]
+    with pytest.raises(ValueError, match="nonnegative and increasing"):
+        calibration.run(twin, tmp_path, "single", tmp_path / "invalid")

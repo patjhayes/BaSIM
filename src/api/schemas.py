@@ -87,6 +87,7 @@ class DesignAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
     capillary_suction_head_m: Optional[float] = Field(None, ge=0)
     specific_yield: Optional[float] = Field(None, ge=0)
+    mound_rise_alpha: float = Field(0.0, ge=0, le=1, allow_inf_nan=False)
     basin_side_infil_enabled: bool = True
     use_live_data: bool = False
     hydraulic_structures: list[HydraulicStructureInput] = Field(default_factory=list)
@@ -108,6 +109,7 @@ class CloggingAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     initial_moisture_deficit: float = Field(gt=0, le=0.5)
     capillary_suction_head_m: float = Field(ge=0)
     specific_yield: float = Field(gt=0)
+    mound_rise_alpha: float = Field(0.0, ge=0, le=1, allow_inf_nan=False)
     vertical_k_mm_per_hr: float = Field(gt=0)
     horizontal_k_mm_per_hr: Optional[float] = Field(None, gt=0)
     soil_moderation_factor: float = Field(0.5, gt=0)

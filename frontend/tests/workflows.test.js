@@ -224,6 +224,24 @@ describe("primary clogging", () => {
 });
 
 describe("initial conditions and results", () => {
+  it("submits and locks the mound rise factor, then reuses it for maintenance", async () => {
+    app.close();
+    app = await createApp({ cloggingResult: { timeline: [] } });
+    user = userEvent.setup({ document: app.document });
+    setValue("inp-kh", 2);
+    expect(el("inp-mound-rise-alpha").value).toBe("0");
+    setValue("inp-mound-rise-alpha", 0.65);
+    expect(el("mound-rise-alpha-value").textContent).toBe("0.65");
+    const body = await run();
+    expect(body.mound_rise_alpha).toBe(0.65);
+    expect(el("run-condition-badge").textContent).toContain("mound rise factor = 0.65");
+    expect(el("inp-mound-rise-alpha").disabled).toBe(true);
+    await app.window.runCloggingAnalysis();
+    expect(requests("clogging").at(-1).body.mound_rise_alpha).toBe(0.65);
+    app.window.clearResults();
+    expect(el("inp-mound-rise-alpha").disabled).toBe(false);
+  });
+
   it("selects and locks the first-flush storm and submits its median ensemble", async () => {
     app.close();
     app = await createApp({ designResult: { ...designResult, first_flush: {

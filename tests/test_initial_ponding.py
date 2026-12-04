@@ -43,6 +43,11 @@ def test_zero_initial_depth_is_identical():
     assert route_through_basin(**inputs()) == route_through_basin(**inputs(), initial_depth_m=0)
 
 
+def test_alpha_does_not_change_groundwater_connected_routing():
+    args = {**inputs(), "design_gwl_m_ahd": 10.4}
+    assert route_through_basin(**args, mound_rise_alpha=0) == route_through_basin(**args, mound_rise_alpha=1)
+
+
 def test_perched_initial_storage_and_mass_balance_with_structure():
     args = inputs()
     args.update(

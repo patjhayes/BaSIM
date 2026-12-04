@@ -46,6 +46,7 @@ def _scenario(name):
         "initial_moisture_deficit": 0.2, "capillary_suction_head_m": 0.15,
         "specific_yield": 0.25, "design_drain_time_hours": 4,
         "initial_depth_m": 0, "basin_side_infil_enabled": True,
+        "mound_rise_alpha": 0.65 if name == "greenfield" else 0,
         "basin_use_clogged_layer": False, "clogging_mode": "uniform",
         "external_hydrographs": external,
     }
@@ -117,6 +118,9 @@ def test_scenario_pdf_contains_real_result_and_fits_page(name, reports):
     assert not re.search(r"\b(?:NaN|undefined|None|null)\b", text)
     assert "GAH-3D Basin Design Report" in text
     assert "Event mass balance" in text
+    assert "Mound rise factor (alpha)" in text
+    if name == "greenfield":
+        assert "0.65" in text
     summary = scenario["design"]["model_runs"][0]["depth_summary"]
     assert f'{summary["peak_depth_m"]:.3f}' in text
     assert f'{summary["max_storage_m3"]:.2f}' in text

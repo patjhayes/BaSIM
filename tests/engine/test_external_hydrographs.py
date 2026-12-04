@@ -195,6 +195,35 @@ def test_explicit_uniform_clogging_matches_legacy_request():
     assert run_design_analysis(inputs) == run_design_analysis({**inputs, "clogging_mode": "uniform"})
 
 
+def test_alpha_external_design_and_maintenance_contract(monkeypatch):
+    from soakhydro.application import clogging, design
+
+    inputs = {**_basin_inputs(), "external_hydrographs": _external_hydrographs(),
+              "mound_rise_alpha": 0.65}
+    maintenance = {**inputs, "latitude": -31.95, "longitude": 115.86, "catchments": [],
+                   "design_aep_percent": 5, "critical_duration_minutes": 60,
+                   "critical_pattern_rank": 1, "clogging_years": 1,
+                   "final_k_cl_m_per_day": 0.1, "final_l_cl_m": 0.1}
+    for model, payload in ((DesignAnalysisRequest, inputs), (CloggingAnalysisRequest, maintenance)):
+        assert model.model_validate(payload).model_dump()["mound_rise_alpha"] == 0.65
+        assert model.model_validate({k: v for k, v in payload.items() if k != "mound_rise_alpha"}).mound_rise_alpha == 0
+        for invalid in (-0.01, 1.01, float("nan")):
+            with pytest.raises(ValidationError):
+                model.model_validate({**payload, "mound_rise_alpha": invalid})
+    seen = []
+    for module in (design, clogging):
+        original = module.route_through_basin
+
+        def capture(*args, _original=original, **kwargs):
+            seen.append(kwargs["mound_rise_alpha"])
+            return _original(*args, **kwargs)
+
+        monkeypatch.setattr(module, "route_through_basin", capture)
+    run_design_analysis(DesignAnalysisRequest.model_validate(inputs).model_dump())
+    run_clogging_analysis(CloggingAnalysisRequest.model_validate(maintenance).model_dump())
+    assert len(seen) == 6 and all(value == 0.65 for value in seen)
+
+
 def _stage_storage():
     return {
         "geometry_mode": "stage_storage",
