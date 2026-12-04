@@ -88,6 +88,42 @@ test("mound rise slider is visible, updates its value and submits it", async ({ 
   expect(errors).toEqual([]);
 });
 
+test("downloads a report from another results tab when the design chart is unavailable", async ({ page }) => {
+  const { errors } = await setup(page);
+  await page.addScriptTag({ path: "node_modules/jspdf/dist/jspdf.umd.min.js" });
+  await page.addScriptTag({ path: "node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js" });
+  await page.evaluate(() => {
+    window.Chart.prototype.toBase64Image = function () {
+      if (this.canvas?.id === "median-depth-chart" &&
+          !document.getElementById("tab-design").classList.contains("active")) return "data:,";
+      return this.canvas.toDataURL("image/png");
+    };
+  });
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#results-container")).toBeVisible();
+  await page.locator('.tab-btn[data-tab="tab-soakperf"]').click();
+  const download = page.waitForEvent("download");
+  await page.locator("#btn-report").click();
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/i);
+  expect(errors).toEqual([]);
+});
+
+test("reports PDF generation errors instead of failing silently", async ({ page }) => {
+  const { errors } = await setup(page);
+  await page.evaluate(() => {
+    window.jspdf = { jsPDF: class { constructor() { throw new Error("PDF test failure"); } } };
+  });
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#results-container")).toBeVisible();
+  const dialog = page.waitForEvent("dialog");
+  const click = page.locator("#btn-report").click();
+  const alert = await dialog;
+  expect(alert.message()).toContain("Report generation failed");
+  await alert.accept();
+  await click;
+  expect(errors.some(message => message.includes("PDF test failure"))).toBe(true);
+});
+
 test("storm choices align labels left and controls right at desktop and mobile widths", async ({ page }) => {
   const { errors } = await setup(page);
   for (const width of [1440, 375]) {

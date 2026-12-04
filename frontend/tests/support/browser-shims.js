@@ -76,7 +76,7 @@ export function installBrowserShims() {
   window.leafletPip = { pointInLayer: () => [] };
   window.__charts = [];
   window.Chart = class {
-    constructor(canvas, config) { window.__charts.push({ canvas, config }); }
+    constructor(canvas, config) { this.canvas = canvas.canvas; window.__charts.push({ canvas, config }); }
     destroy() {}
   };
   window.__demStrokes = [];

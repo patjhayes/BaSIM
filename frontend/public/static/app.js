@@ -1939,17 +1939,18 @@ function computeMedianDepthByDuration(data) {
 function renderMedianDepthChart(data) {
     const canvas = document.getElementById("median-depth-chart");
     if (!canvas) return;
+    const config = medianDepthChartConfig(data);
+    if (medianDepthChartInstance) { medianDepthChartInstance.destroy(); medianDepthChartInstance = null; }
+    if (config) medianDepthChartInstance = new Chart(canvas.getContext("2d"), config);
+}
+
+function medianDepthChartConfig(data) {
     const stats = computeMedianDepthByDuration(data);
-    if (!stats.durations.length) {
-        if (medianDepthChartInstance) { medianDepthChartInstance.destroy(); medianDepthChartInstance = null; }
-        return;
-    }
+    if (!stats.durations.length) return null;
     const labels = stats.durations.map((d) => d + " min");
     const colors = stats.medians.map((m) =>
         m > stats.allowable ? "rgba(220,38,38,0.75)" : "rgba(26,107,79,0.75)");
-    const ctx = canvas.getContext("2d");
-    if (medianDepthChartInstance) medianDepthChartInstance.destroy();
-    medianDepthChartInstance = new Chart(ctx, {
+    return {
         type: "bar",
         data: {
             labels: labels,
@@ -1995,7 +1996,7 @@ function renderMedianDepthChart(data) {
                 y: { title: { display: true, text: "Median Peak Depth (m)" }, min: 0 },
             },
         },
-    });
+    };
 }
 
 
@@ -2783,20 +2784,17 @@ function exportHydrographsCsv() {
 }
 
 function generateReport() {
+    try {
+        _generateReport();
+    } catch (error) {
+        console.error("Report generation failed:", error);
+        alert("Report generation failed. Please check the browser console for details and try again.");
+    }
+}
+
+function _generateReport() {
     if (!simulationData) {
         alert("Please run a simulation first.");
-        return;
-    }
-    // Gate: a Maintenance Planning (clogging) assessment MUST be completed first.
-    if (!cloggingTimelineData || !cloggingTimelineData.timeline || cloggingTimelineData.timeline.length === 0) {
-        alert(
-            "Clogging assessment required before generating a report.\n\n" +
-            "The basin must be designed for its end-of-life (clogged) performance. " +
-            "Open the Results Dashboard and press \u201cRun Maintenance Analysis\u201d " +
-            "(or use the Maintenance Planning tab) to complete the clogging timeline, " +
-            "then generate the report.\n\n" +
-            "The report cannot be produced until clogging has been considered."
-        );
         return;
     }
     if (typeof window.jspdf === "undefined" || !window.jspdf.jsPDF) {
@@ -3108,10 +3106,12 @@ function generateReport() {
         if (rows.length) table(["Structure", "Parameter", "Value"], rows);
     }
     // Median depth per duration
-    const medImg = medianDepthChartInstance
-        ? { url: medianDepthChartInstance.toBase64Image("image/png", 1.0), w: 920, h: 300 }
-        : null;
-    image(medImg, "Median peak ponded depth for each storm duration (allowable depth dashed).", contentW);
+    const medianConfig = medianDepthChartConfig(simulationData);
+    if (medianConfig) {
+        const medImg = _renderChartToImage(medianConfig, 920, 300);
+        if (!medImg) throw new Error("Could not render the median peak ponded depth chart.");
+        image(medImg, "Median peak ponded depth for each storm duration (allowable depth dashed).", contentW);
+    }
 
     // Critical ponded depth + drawdown graphs
     const run0 = simulationData.model_runs && simulationData.model_runs[0];
@@ -3129,21 +3129,25 @@ function generateReport() {
     // ── 7. Clogging assessment ──
     doc.addPage(); y = margin;
     heading("7. Clogging Assessment (Maintenance Planning)");
-    para("End-of-life performance with the agreed clogged layer applied over the analysis timeline. " +
-        "Clogging parameters (K, thickness) and horizon should be agreed with the asset owner.");
-    if (lastSimRequest.clogging_mode === "separate") {
-        para("The base skin evolves over the timeline; the separate batter skin remains fixed at the design values.");
+    if (cloggingTimelineData && cloggingTimelineData.timeline && cloggingTimelineData.timeline.length > 0) {
+        para("End-of-life performance with the agreed clogged layer applied over the analysis timeline. " +
+            "Clogging parameters (K, thickness) and horizon should be agreed with the asset owner.");
+        if (lastSimRequest.clogging_mode === "separate") {
+            para("The base skin evolves over the timeline; the separate batter skin remains fixed at the design values.");
+        }
+        image(_cloggingTimelineImage(cloggingTimelineData.timeline),
+            "Projected peak depth and drawdown time as the basin clogs.", contentW);
+        table(
+            ["Year", "Clogged K (m/day)", "Clogged Thick. (m)", "Peak Depth (m)", "Drawdown (hrs)", "Overtops?"],
+            cloggingTimelineData.timeline.map(d => [
+                d.year, Number(d.k_cl_m_per_day).toFixed(4), Number(d.l_cl_m).toFixed(4),
+                Number(d.peak_depth_m).toFixed(3), Number(d.drain_time_hours).toFixed(2),
+                d.spilled ? "Yes" : "No",
+            ])
+        );
+    } else {
+        para("Maintenance Planning was not run. End-of-life clogging performance has not been assessed in this report.");
     }
-    image(_cloggingTimelineImage(cloggingTimelineData.timeline),
-        "Projected peak depth and drawdown time as the basin clogs.", contentW);
-    table(
-        ["Year", "Clogged K (m/day)", "Clogged Thick. (m)", "Peak Depth (m)", "Drawdown (hrs)", "Overtops?"],
-        cloggingTimelineData.timeline.map(d => [
-            d.year, Number(d.k_cl_m_per_day).toFixed(4), Number(d.l_cl_m).toFixed(4),
-            Number(d.peak_depth_m).toFixed(3), Number(d.drain_time_hours).toFixed(2),
-            d.spilled ? "Yes" : "No",
-        ])
-    );
 
     // ── Appendix: Design Rainfall (IFD) & Temporal Patterns Used ──
     const ifdRows = simulationData.design_rainfalls_used || [];

@@ -98,13 +98,15 @@ def reports():
     if not node:
         pytest.fail("Node.js is required for PDF tests; run npm ci in frontend first.")
     scenarios = [_scenario(name) for name in NAMES]
+    scenarios.append({**scenarios[0], "skipMaintenance": True})
+    scenarios.append({**scenarios[NAMES.index("first_flush")], "rerunWithAlpha": True})
     process = subprocess.run(
         [node, str(FRONTEND / "tests" / "support" / "pdf-scenario-runner.js")],
         input=json.dumps(scenarios, allow_nan=False), text=True, capture_output=True,
         cwd=FRONTEND, timeout=180, check=False,
     )
     assert process.returncode == 0, f"PDF runner failed:\n{process.stderr}\n{process.stdout}"
-    return dict(zip(NAMES, zip(scenarios, json.loads(process.stdout))))
+    return dict(zip((*NAMES, "without_maintenance", "two_reports"), zip(scenarios, json.loads(process.stdout))))
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -118,6 +120,8 @@ def test_scenario_pdf_contains_real_result_and_fits_page(name, reports):
     assert not re.search(r"\b(?:NaN|undefined|None|null)\b", text)
     assert "GAH-3D Basin Design Report" in text
     assert "Event mass balance" in text
+    assert "7. Clogging Assessment (Maintenance Planning)" in text
+    assert "Maintenance Planning was not run" not in text
     assert "Mound rise factor (alpha)" in text
     if name == "greenfield":
         assert "0.65" in text
@@ -179,3 +183,33 @@ def test_scenario_pdf_contains_real_result_and_fits_page(name, reports):
         assert f'{first_flush["peak_water_level_m_ahd"]:.3f} m AHD' in text
         assert f'{first_flush["total_infiltration_m3"]:.2f} m3' in text
         assert "annual pollutant removal is not calculated" in text
+
+
+def test_report_without_maintenance_marks_clogging_unassessed(reports):
+    scenario, report = reports["without_maintenance"]
+    reader = PdfReader(io.BytesIO(base64.b64decode(report["pdf"], validate=True)), strict=True)
+    text = " ".join(page.extract_text() for page in reader.pages).replace("\n", " ")
+    assert "GAH-3D Basin Design Report" in text
+    assert "Maintenance Planning was not run." in text
+    assert "End-of-life clogging performance has not been assessed in this report." in text
+    assert f'{scenario["design"]["model_runs"][0]["depth_summary"]["peak_depth_m"]:.3f}' in text
+    assert not any(item["type"] == "clogging" for item in report["requests"])
+
+
+def test_report_after_clearing_and_rerunning_with_alpha(reports):
+    _, report = reports["two_reports"]
+    assert len(report["pdfs"]) == 2
+    design_requests = [item["body"] for item in report["requests"] if item["type"] == "design"]
+    maintenance_requests = [item["body"] for item in report["requests"] if item["type"] == "clogging"]
+    assert [item["mound_rise_alpha"] for item in design_requests] == [0, 0.5]
+    assert maintenance_requests[0]["mound_rise_alpha"] == 0.5
+    texts = [
+        " ".join(page.extract_text() for page in PdfReader(
+            io.BytesIO(base64.b64decode(pdf, validate=True)), strict=True
+        ).pages).replace("\n", " ")
+        for pdf in report["pdfs"]
+    ]
+    assert "Maintenance Planning was not run." in texts[0]
+    assert "Maintenance Planning was not run." not in texts[1]
+    assert "Mound rise factor (alpha) 0.5" in texts[1]
+    assert "Median peak ponded depth for each storm duration" in texts[1]

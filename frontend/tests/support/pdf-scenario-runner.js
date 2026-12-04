@@ -21,9 +21,14 @@ const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeA
 const imageBounds = [];
 const warnings = [];
 let pdf;
+const pdfs = [];
 window.console.warn = (...args) => warnings.push(args.join(" "));
 window.HTMLCanvasElement.prototype.toDataURL = () => png;
-window.Chart.prototype.toBase64Image = () => png;
+window.Chart.prototype.toBase64Image = function () {
+  if (scenario.rerunWithAlpha && this.canvas?.id === "median-depth-chart" &&
+      !get("tab-design").classList.contains("active")) return "data:,";
+  return png;
+};
 window.URL.createObjectURL = () => "blob:test";
 window.URL.revokeObjectURL = () => {};
 window.HTMLAnchorElement.prototype.click = () => {};
@@ -37,7 +42,10 @@ class CapturePDF extends jsPDF {
         pageWidth: this.internal.pageSize.getWidth(), pageHeight: this.internal.pageSize.getHeight() });
       return addImage(...args);
     };
-    this.save = () => { pdf = Buffer.from(this.output("arraybuffer")).toString("base64"); };
+    this.save = () => {
+      pdf = Buffer.from(this.output("arraybuffer")).toString("base64");
+      pdfs.push(pdf);
+    };
   }
 }
 window.jspdf = { jsPDF: CapturePDF };
@@ -91,13 +99,25 @@ if (request.external_hydrographs?.length) {
   get("inp-first-flush").checked = !!request.first_flush_calculation;
   get("inp-first-flush").dispatchEvent(new window.Event("change", { bubbles: true }));
 }
+if (scenario.rerunWithAlpha) {
+  set("inp-mound-rise-alpha", 0);
+  await window.runSimulation();
+  window.generateReport();
+  if (!pdf) throw new Error(`First report not saved: ${app.alerts.join("; ")}`);
+  window.clearResults();
+  set("inp-mound-rise-alpha", 0.5);
+}
 await window.runSimulation();
-await window.runCloggingAnalysis();
+if (!scenario.skipMaintenance) await window.runCloggingAnalysis();
+if (scenario.rerunWithAlpha) {
+  document.querySelector('.tab-btn[data-tab="tab-clogging"]').click();
+  pdf = null;
+}
 window.generateReport();
 if (!pdf) throw new Error(`Report not saved: ${app.alerts.join("; ")}`);
 if (app.alerts.length || app.errors.length) throw new Error(`Frontend errors: ${app.alerts} ${app.errors}`);
 if (warnings.some(warning => warning.includes("chart image failed"))) throw new Error(warnings.join("; "));
-const result = { pdf, imageBounds, requests: app.requests, warnings };
+const result = { pdf, pdfs, imageBounds, requests: app.requests, warnings };
 app.close();
 return result;
 }
