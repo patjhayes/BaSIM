@@ -12,6 +12,7 @@ export default defineConfig({
         login: resolve(import.meta.dirname, 'login.html'),
         product: resolve(import.meta.dirname, 'product.html'),
         eula: resolve(import.meta.dirname, 'eula.html'),
+        faq: resolve(import.meta.dirname, 'faq.html'),
       },
     },
   },

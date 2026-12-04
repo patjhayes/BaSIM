@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Engineering answers about BaSIM infiltration basin modelling, groundwater mounding, ARR rainfall and maintenance planning." />
+  <link rel="canonical" href="https://basim.innealta.com.au/faq.html" />
+  <title>BaSIM FAQ | Infiltration Basin Modelling</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Source+Serif+4:wght@600;700&display=swap" rel="stylesheet" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "FAQPage",
+        "@id": "https://basim.innealta.com.au/faq.html#faq",
+        "url": "https://basim.innealta.com.au/faq.html",
+        "name": "BaSIM frequently asked questions",
+        "about": {"@id": "https://basim.innealta.com.au/faq.html#basim"},
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#what-is-basim",
+            "name": "What is BaSIM and what problem does it solve?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM (Basin Simulation) is a browser-based engineering tool by Innealta, developed by Patrick Hayes (CPEng), for assessing stormwater infiltration basins and groundwater mounding. It routes runoff through a specified basin geometry while considering infiltration, groundwater response and optional sediment clogging. The tool supports basin design and performance assessment, but engineering judgement, site data and independent review remain essential."}
+          },
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#how-gah-3d-works",
+            "name": "How does the coupled Green-Ampt–Hantush (GAH-3D) model work?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM's GAH-3D engine couples a Green-Ampt wetting front with a Hantush analytical groundwater mound and an optional clogged-layer flow limit. The models are linked through infiltration, vadose storage and recharge at each timestep. An optional Darcy skin limits infiltration according to its conductivity, thickness and ponded head. Green-Ampt estimates vertical infiltration and advances the wetting front; water first fills the vadose storage deficit. Recharge drives the Hantush rectangular-footprint mound, which reduces the saturated hydraulic gradient after the wetting front reaches groundwater. For a perched basin the default mound cap is the effective floor; the model limits recharge when the tentative mound exceeds that cap. A groundwater-connected basin uses a separate simplified, one-way approximation, not a fully resolved submerged-flow model."}
+          },
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#pcsump-and-legacy-models",
+            "name": "How does BaSIM compare with PCSump and legacy infiltration models?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM uses a coupled GAH-3D engine, whereas legacy PCSump-style approaches use different idealised infiltration assumptions. Their predictions are not interchangeable, and no model is necessarily conservative for every site or output. BaSIM GAH-3D: combines vadose infiltration, groundwater mounding and optional clogging. Legacy deep model: uses Green-Ampt infiltration without an explicit groundwater-mounding response. Legacy shallow model: uses MODRET / Andreyev and Wiseman dimensionless groundwater-response curves with a saturated vadose-zone assumption; clogging is not included in that formulation. Legacy clogged model: represents resistance through a Darcy skin without an explicit groundwater-mounding response. Compare models using the same geometry, hydrograph and site parameters; a model-to-model comparison alone is not field validation."}
+          },
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#physics-benchmark",
+            "name": "How has BaSIM's physics been benchmarked?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM's technical reference reports a comparison of the default capped GAH-3D formulation with a 2D Richards-equation benchmark at 0.5 m groundwater clearance. In that reported case, peak stage differed by approximately 5.7%; this is a model comparison, not independent field validation. The result does not establish accuracy for every soil, groundwater depth or basin geometry, and it does not validate the groundwater-connected approximation. Run times depend on the event, configuration and hardware; the technical reference does not establish a general speedup figure."}
+          },
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#detailed-models",
+            "name": "Can BaSIM replace FEFLOW or HYDRUS for subdivision drainage design?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM is a basin design aid, not a universal replacement for detailed 2D or 3D groundwater models such as FEFLOW or HYDRUS. GAH-3D is suited to comparing many design storms under its simplified infiltration and analytical mounding assumptions. For generated rainfall, BaSIM routes 10 temporal patterns per selected storm duration and AEP. Layered or heterogeneous soils, multiple aquifers, complex boundaries or groundwater-surface water exchange may warrant a site-specific higher-fidelity model and professional review."}
+          },
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#arr-and-climate",
+            "name": "Does BaSIM support ARR rainfall and climate change scenarios?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM supports Australian Rainfall and Runoff (ARR) design rainfall, temporal-pattern ensembles and climate-change scenarios, as well as compatible uploaded inflow hydrographs. Generated-event routing uses ILSAX runoff and 10 temporal patterns per selected duration and AEP. The ARR Data Hub's Default IFD layer includes Bureau of Meteorology IFD data; live-data failures can fall back to bundled sample data, which must not be mistaken for site-specific design data. Selectable durations extend from 10 minutes to 168 hours (7 days). Climate options include SSP1-2.6, SSP2-4.5, SSP3-7.0 and SSP5-8.5; unavailable live climate data uses fallback factors. External inflows can be supplied as compatible CSV or TS1 files; uploaded mode bypasses generated ARR rainfall."}
+          },
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#clogging-maintenance",
+            "name": "How does BaSIM assess basin clogging and maintenance?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM's Maintenance Planning analysis reruns design storms across a user-selected asset life with changing base clogging and groundwater mounding. It helps engineers assess when assumed clogging causes ponding or drawdown criteria to be exceeded; it does not predict actual sediment accumulation or prescribe a maintenance date. Base conductivity changes geometrically toward the specified end-of-life value and base thickness changes linearly; a separately specified batter skin remains fixed. Agree the clogging parameters, performance criteria and maintenance schedule with the asset owner and use site-specific evidence."}
+          },
+          {
+            "@type": "Question",
+            "@id": "https://basim.innealta.com.au/faq.html#engineering-outputs",
+            "name": "What outputs does BaSIM provide for engineering reviews?",
+            "acceptedAnswer": {"@type": "Answer", "text": "BaSIM provides basin and groundwater results, a scaled design preview, a PDF design record and a separate hydrograph CSV for engineering review. These outputs support, but do not replace, an authority's approval process or a qualified engineer's sign-off. The true-scale section shows the critical ponded level and peak mound after a run; these peaks need not occur at the same time. Results include peak depth, storage, infiltration, drain time, ensemble summaries and configured structure outflows. Water above the basin crest is retained as pooling in the model unless an outlet is configured; it is not automatically routed as a physical spill discharge. The PDF report requires a completed Maintenance Planning run."}
+          }
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://basim.innealta.com.au/faq.html#basim",
+        "name": "BaSIM",
+        "alternateName": "Basin Simulation",
+        "applicationCategory": "EngineeringApplication",
+        "operatingSystem": "Web browser",
+        "url": "https://basim.innealta.com.au/product.html",
+        "publisher": {"@id": "https://basim.innealta.com.au/faq.html#innealta"}
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://basim.innealta.com.au/faq.html#innealta",
+        "name": "Innealta"
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root { --ink: #15261f; --muted: #52655b; --green: #12623f; --green-dark: #0b432c; --lime: #cce87d; --paper: #f6f6ee; --line: #d5d9cb; --white: #fffefa; }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.6 Manrope, sans-serif; }
+    a { color: var(--green-dark); }
+    .wrap { width: min(1120px, calc(100% - 2rem)); margin: 0 auto; }
+    header { background: var(--green-dark); color: white; }
+    .nav { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { color: white; font-weight: 800; font-size: 1.15rem; text-decoration: none; }
+    nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; font-size: .9rem; }
+    nav a { color: white; text-decoration: none; }
+    .button { display: inline-block; padding: .7rem 1rem; border-radius: 5px; background: var(--lime); color: var(--green-dark); font-weight: 700; text-decoration: none; }
+    main { padding: 3.5rem 0 4.5rem; }
+    .eyebrow { margin: 0 0 .7rem; color: var(--green); font-size: .82rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+    h1, h2 { font-family: "Source Serif 4", serif; line-height: 1.15; }
+    h1 { margin: 0; font-size: clamp(2.4rem, 5vw, 4rem); }
+    h2 { margin: 0 0 1rem; font-size: 2rem; }
+    .intro { max-width: 760px; color: var(--muted); }
+    .categories { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.5rem 0 3rem; }
+    .categories a { padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 2rem; background: var(--white); color: var(--green-dark); font-weight: 700; font-size: .85rem; text-decoration: none; }
+    .faq-group { margin: 0 0 3rem; }
+    .faq-item { margin-bottom: 1rem; padding: 1.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--white); }
+    h3 { margin: 0 0 .7rem; font-size: 1.12rem; line-height: 1.4; }
+    h3 a { color: inherit; text-decoration: none; }
+    h3 a:hover, h3 a:focus-visible { text-decoration: underline; }
+    .answer p { margin: 0 0 .8rem; }
+    .answer ul { padding-left: 1.35rem; margin: .4rem 0 .8rem; }
+    .answer li { margin: .3rem 0; }
+    .answer > :last-child { margin-bottom: 0; }
+    .reference { margin: .8rem 0 0; font-size: .88rem; }
+    footer { padding: 2rem 0; background: var(--ink); color: #dbe7df; font-size: .86rem; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    footer a { color: inherit; }
+    @media (max-width: 720px) { .nav { padding: .8rem 0; align-items: flex-start; } nav { justify-content: flex-end; gap: .7rem; } main { padding-top: 2.5rem; } .faq-item { padding: 1rem; } }
+  </style>
+</head>
+<body>
+  <header><div class="wrap nav"><a class="brand" href="/product.html">BaSIM</a><nav aria-label="Main navigation"><a href="/product.html">Overview</a><a href="/help.html">Technical reference</a><a class="button" href="/index.html">Open BaSIM</a></nav></div></header>
+  <main class="wrap">
+    <p class="eyebrow">Engineering reference</p>
+    <h1>BaSIM</h1>
+    <h2>Frequently asked questions</h2>
+    <p class="intro">Answers about infiltration basin modelling, groundwater mounding, Australian design rainfall and reporting.</p>
+    <nav class="categories" aria-label="FAQ topics"><a href="#methodology">Methodology</a><a href="#benchmarking">Benchmarking</a><a href="#hydrology-compliance">Hydrology &amp; climate</a><a href="#outputs">Maintenance &amp; outputs</a></nav>
+
+    <section class="faq-group" id="methodology" aria-labelledby="methodology-heading">
+      <h2 id="methodology-heading">Methodology</h2>
+      <article class="faq-item">
+        <h3 id="what-is-basim"><a href="#what-is-basim">What is BaSIM and what problem does it solve?</a></h3>
+        <div class="answer">
+          <p>BaSIM (Basin Simulation) is a browser-based engineering tool by Innealta, developed by Patrick Hayes (CPEng), for assessing stormwater infiltration basins and groundwater mounding. It routes runoff through a specified basin geometry while considering infiltration, groundwater response and optional sediment clogging.</p>
+          <p>The tool supports basin design and performance assessment, but engineering judgement, site data and independent review remain essential.</p>
+        </div>
+        <p class="reference"><a href="/help.html#overview">Read the technical reference</a></p>
+      </article>
+      <article class="faq-item">
+        <h3 id="how-gah-3d-works"><a href="#how-gah-3d-works">How does the coupled Green-Ampt–Hantush (GAH-3D) model work?</a></h3>
+        <div class="answer">
+          <p>BaSIM's GAH-3D engine couples a Green-Ampt wetting front with a Hantush analytical groundwater mound and an optional clogged-layer flow limit. The models are linked through infiltration, vadose storage and recharge at each timestep.</p>
+          <ul>
+            <li>An optional Darcy skin limits infiltration according to its conductivity, thickness and ponded head.</li>
+            <li>Green-Ampt estimates vertical infiltration and advances the wetting front; water first fills the vadose storage deficit.</li>
+            <li>Recharge drives the Hantush rectangular-footprint mound, which reduces the saturated hydraulic gradient after the wetting front reaches groundwater.</li>
+            <li>For a perched basin the default mound cap is the effective floor; the model limits recharge when the tentative mound exceeds that cap.</li>
+          </ul>
+          <p>A groundwater-connected basin uses a separate simplified, one-way approximation, not a fully resolved submerged-flow model.</p>
+        </div>
+        <p class="reference"><a href="/help.html#gah3d">Read the GAH-3D theory</a></p>
+      </article>
+    </section>
+
+    <section class="faq-group" id="benchmarking" aria-labelledby="benchmarking-heading">
+      <h2 id="benchmarking-heading">Model comparisons &amp; benchmarking</h2>
+      <article class="faq-item">
+        <h3 id="pcsump-and-legacy-models"><a href="#pcsump-and-legacy-models">How does BaSIM compare with PCSump and legacy infiltration models?</a></h3>
+        <div class="answer">
+          <p>BaSIM uses a coupled GAH-3D engine, whereas legacy PCSump-style approaches use different idealised infiltration assumptions. Their predictions are not interchangeable, and no model is necessarily conservative for every site or output.</p>
+          <ul>
+            <li>BaSIM GAH-3D: combines vadose infiltration, groundwater mounding and optional clogging.</li>
+            <li>Legacy deep model: uses Green-Ampt infiltration without an explicit groundwater-mounding response.</li>
+            <li>Legacy shallow model: uses MODRET / Andreyev and Wiseman dimensionless groundwater-response curves with a saturated vadose-zone assumption; clogging is not included in that formulation.</li>
+            <li>Legacy clogged model: represents resistance through a Darcy skin without an explicit groundwater-mounding response.</li>
+          </ul>
+          <p>Compare models using the same geometry, hydrograph and site parameters; a model-to-model comparison alone is not field validation.</p>
+        </div>
+      </article>
+      <article class="faq-item">
+        <h3 id="physics-benchmark"><a href="#physics-benchmark">How has BaSIM's physics been benchmarked?</a></h3>
+        <div class="answer">
+          <p>BaSIM's technical reference reports a comparison of the default capped GAH-3D formulation with a 2D Richards-equation benchmark at 0.5 m groundwater clearance. In that reported case, peak stage differed by approximately 5.7%; this is a model comparison, not independent field validation.</p>
+          <p>The result does not establish accuracy for every soil, groundwater depth or basin geometry, and it does not validate the groundwater-connected approximation. Run times depend on the event, configuration and hardware; the technical reference does not establish a general speedup figure.</p>
+        </div>
+        <p class="reference"><a href="/help.html#gah3d">Read the benchmark context</a></p>
+      </article>
+    </section>
+
+    <section class="faq-group" id="hydrology-compliance" aria-labelledby="hydrology-heading">
+      <h2 id="hydrology-heading">Hydrology &amp; climate</h2>
+      <article class="faq-item">
+        <h3 id="detailed-models"><a href="#detailed-models">Can BaSIM replace FEFLOW or HYDRUS for subdivision drainage design?</a></h3>
+        <div class="answer">
+          <p>BaSIM is a basin design aid, not a universal replacement for detailed 2D or 3D groundwater models such as FEFLOW or HYDRUS. GAH-3D is suited to comparing many design storms under its simplified infiltration and analytical mounding assumptions.</p>
+          <p>For generated rainfall, BaSIM routes 10 temporal patterns per selected storm duration and AEP. Layered or heterogeneous soils, multiple aquifers, complex boundaries or groundwater-surface water exchange may warrant a site-specific higher-fidelity model and professional review.</p>
+        </div>
+        <p class="reference"><a href="/help.html#overview">Read the model scope</a></p>
+      </article>
+      <article class="faq-item">
+        <h3 id="arr-and-climate"><a href="#arr-and-climate">Does BaSIM support ARR rainfall and climate change scenarios?</a></h3>
+        <div class="answer">
+          <p>BaSIM supports Australian Rainfall and Runoff (ARR) design rainfall, temporal-pattern ensembles and climate-change scenarios, as well as compatible uploaded inflow hydrographs. Generated-event routing uses ILSAX runoff and 10 temporal patterns per selected duration and AEP.</p>
+          <ul>
+            <li>The ARR Data Hub's Default IFD layer includes Bureau of Meteorology IFD data; live-data failures can fall back to bundled sample data, which must not be mistaken for site-specific design data.</li>
+            <li>Selectable durations extend from 10 minutes to 168 hours (7 days).</li>
+            <li>Climate options include SSP1-2.6, SSP2-4.5, SSP3-7.0 and SSP5-8.5; unavailable live climate data uses fallback factors.</li>
+            <li>External inflows can be supplied as compatible CSV or TS1 files; uploaded mode bypasses generated ARR rainfall.</li>
+          </ul>
+        </div>
+        <p class="reference"><a href="/help.html#site">Read about rainfall data</a> and <a href="/help.html#climate">climate factors</a></p>
+      </article>
+    </section>
+
+    <section class="faq-group" id="outputs" aria-labelledby="outputs-heading">
+      <h2 id="outputs-heading">Maintenance &amp; outputs</h2>
+      <article class="faq-item">
+        <h3 id="clogging-maintenance"><a href="#clogging-maintenance">How does BaSIM assess basin clogging and maintenance?</a></h3>
+        <div class="answer">
+          <p>BaSIM's Maintenance Planning analysis reruns design storms across a user-selected asset life with changing base clogging and groundwater mounding. It helps engineers assess when assumed clogging causes ponding or drawdown criteria to be exceeded; it does not predict actual sediment accumulation or prescribe a maintenance date.</p>
+          <p>Base conductivity changes geometrically toward the specified end-of-life value and base thickness changes linearly; a separately specified batter skin remains fixed. Agree the clogging parameters, performance criteria and maintenance schedule with the asset owner and use site-specific evidence.</p>
+        </div>
+        <p class="reference"><a href="/help.html#clogging">Read about Maintenance Planning</a></p>
+      </article>
+      <article class="faq-item">
+        <h3 id="engineering-outputs"><a href="#engineering-outputs">What outputs does BaSIM provide for engineering reviews?</a></h3>
+        <div class="answer">
+          <p>BaSIM provides basin and groundwater results, a scaled design preview, a PDF design record and a separate hydrograph CSV for engineering review. These outputs support, but do not replace, an authority's approval process or a qualified engineer's sign-off.</p>
+          <ul>
+            <li>The true-scale section shows the critical ponded level and peak mound after a run; these peaks need not occur at the same time.</li>
+            <li>Results include peak depth, storage, infiltration, drain time, ensemble summaries and configured structure outflows.</li>
+            <li>Water above the basin crest is retained as pooling in the model unless an outlet is configured; it is not automatically routed as a physical spill discharge.</li>
+            <li>The PDF report requires a completed Maintenance Planning run.</li>
+          </ul>
+        </div>
+        <p class="reference"><a href="/help.html#outputs">Read about outputs and reporting</a></p>
+      </article>
+    </section>
+  </main>
+  <footer><div class="wrap"><span>BaSIM by Innealta</span><span><a href="/product.html">Overview</a> &nbsp; <a href="/help.html">Technical reference</a> &nbsp; <a href="/eula.html">Terms</a></span></div></footer>
+</body>
+</html>
