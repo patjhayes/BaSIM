@@ -505,10 +505,10 @@ $$P_{\text{future}} = P_{\text{historical}} \times \text{factor}(\text{SSP}, \te
 <ol>
   <li>Route all 10 patterns through the basin for each duration;</li>
   <li>Rank by peak basin depth (deepest first);</li>
-  <li>Adopt the <em>N</em>th-highest, where $N$ = the pattern-rank parameter (default 4);</li>
+  <li>Adopt the fifth-highest response (the upper middle of 10);</li>
   <li>The <strong>critical duration</strong> is the adopted pattern (across all durations) producing the greatest peak depth.</li>
 </ol>
-<p>BaSIM separately ranks patterns by post-storm drain time, adopts the same rank for each duration, and tracks the adopted event with the longest drain time as the <strong>critical drawdown</strong> event. The adopted design pattern is distinct from the median display in the Results Dashboard (<a href="#results-dashboard">&sect;17.2</a>).</p>
+<p>BaSIM separately ranks patterns by post-storm drain time, adopts the fifth-highest for each duration, and tracks the adopted event with the longest drain time as the <strong>critical drawdown</strong> event. For an even ensemble, the statistical median is the average of the fifth- and sixth-highest responses; the fifth-highest selects a real pattern and is slightly conservative relative to that median. A pattern's reported rank identifies the temporal pattern, not its position in the response ranking. API callers can select a different response rank.</p>
 
 <!-- =================================================================== -->
 <h2 id="outputs">17. Interpreting the Outputs &amp; Reporting</h2>
@@ -528,7 +528,7 @@ $$P_{\text{future}} = P_{\text{historical}} \times \text{factor}(\text{SSP}, \te
 <p>The Design Preview shows a live, interactive <strong>cross-section</strong> and <strong>plan</strong> of the basin that update as you edit the geometry, groundwater levels and hydraulic structures &mdash; <em>before</em> you run. The section is drawn to <strong>true 1:1 scale</strong>, so the batters are shown at exactly the side slope you entered, together with the design groundwater level, the saturated zone and the base aquifer. After a run it overlays the critical ponded water level and the peak groundwater mound.</p>
 
 <h3 id="results-dashboard">17.2 Results Dashboard</h3>
-<p>The Results Dashboard plots the ponded-depth time-series for a selected duration (all 10 temporal patterns, with the allowable depth marked) and the groundwater response (mound, effective infiltration rate, cumulative infiltration) for the highlighted pattern. For 10 distinct peak depths, the highlighted pattern has the fifth-highest peak; ties may select another pattern with the same peak. This median display is not the <strong>adopted pattern</strong> used for design selection (fourth-highest by default; see <a href="#selection">&sect;16</a>). Toggle buttons jump to the <strong>critical depth</strong> and <strong>critical drawdown</strong> events. The Design Summary tab's <strong>median peak ponded depth per duration</strong> bar chart averages the fifth- and sixth-highest peaks for 10 patterns, so it too can differ from the adopted pattern.</p>
+<p>The Results Dashboard initially displays the critical-depth duration. It plots ponded-depth time-series for the selected duration (all 10 temporal patterns, with the allowable depth marked) and the groundwater response (mound, effective infiltration rate, cumulative infiltration) for the highlighted pattern. For 10 patterns the highlighted pattern has the fifth-highest peak depth; ties or rounding can affect which pattern is highlighted. The adopted design pattern is also the fifth-highest response (<a href="#selection">&sect;16</a>), although ties or rounding can produce a different pattern. Toggle buttons jump to the <strong>critical depth</strong> and <strong>critical drawdown</strong> durations. The Design Summary tab's <strong>median peak ponded depth per duration</strong> bar chart averages the fifth- and sixth-highest peaks for 10 patterns, so it can differ from the adopted response.</p>
 
 <h3>17.3 Input lock</h3>
 <p>Once results are on screen the design inputs are <strong>locked</strong> so the displayed results always correspond to the inputs that produced them. Use <strong>Clear Results</strong> to unlock the inputs (and reset the preview to design mode) before changing parameters and re-running.</p>

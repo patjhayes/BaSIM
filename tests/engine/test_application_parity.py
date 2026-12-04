@@ -6,9 +6,11 @@ from pathlib import Path
 import pytest
 
 from soakhydro.application.clogging import run_clogging_analysis
-from soakhydro.application.design import run_design_analysis
+from soakhydro.application.common import select_model_critical
+from soakhydro.application.design import DesignRequest, run_design_analysis
 from soakhydro.config import DEFAULT_DURATIONS_MIN
 from soakhydro.models.common import AEP
+from soakhydro.models.results import HydrographResult, SoakwellTimeSeries
 from soakhydro.pipeline import DataRepository
 from src.api.schemas import CloggingAnalysisRequest, DesignAnalysisRequest
 
@@ -53,6 +55,39 @@ def test_design_result_matches_basim_baseline() -> None:
     actual = run_design_analysis(_fixture("design_request.json"))
 
     _assert_baseline_with_dry_tail_correction(_json_normalize(actual), _fixture("design_result.json"))
+
+
+def test_fifth_highest_depth_and_drawdown_are_selected_independently() -> None:
+    routed = {}
+    for duration in (60, 120):
+        events = []
+        for pattern in range(1, 11):
+            depth = pattern + (10 if duration == 60 else 0)
+            drain = 11 - pattern + (10 if duration == 120 else 0)
+            hydrograph = HydrographResult(AEP.AEP_5, duration, pattern, [0], 1, 0, 0, 0)
+            series = SoakwellTimeSeries(
+                timestep_minutes=1,
+                time_minutes=[duration + drain - 1, duration + drain],
+                depth_m=[depth, 0],
+            )
+            events.append((depth, hydrograph, series))
+        routed[duration] = events
+
+    depth, _, drawdown, _ = select_model_critical(routed, pattern_rank=5)
+    assert (depth.duration_minutes, depth.pattern_rank) == (60, 6)
+    assert (drawdown.duration_minutes, drawdown.pattern_rank) == (120, 5)
+
+
+def test_standard_design_defaults_to_fifth_highest() -> None:
+    request = _fixture("design_request.json")
+    request.pop("pattern_rank")
+    request["durations_minutes"] = [60]
+    api_request = DesignAnalysisRequest.model_validate(request).model_dump()
+    direct = run_design_analysis(DesignRequest.model_validate(request))
+    through_api = run_design_analysis(api_request)
+    explicit = run_design_analysis({**request, "pattern_rank": 5})
+    assert direct["model_runs"] == explicit["model_runs"]
+    assert through_api["model_runs"] == explicit["model_runs"]
 
 
 def test_generated_design_and_maintenance_forward_alpha(monkeypatch) -> None:
@@ -112,6 +147,7 @@ def test_project_metadata_is_accepted_and_propagated() -> None:
 
 def test_clogging_year_zero_matches_equivalent_clean_design() -> None:
     clogging_request = _fixture("clogging_request.json")
+    clogging_request["critical_pattern_rank"] = 5
     clogging_result = run_clogging_analysis(clogging_request)
     design_request = {
         "latitude": clogging_request["latitude"],

@@ -224,6 +224,47 @@ describe("primary clogging", () => {
 });
 
 describe("initial conditions and results", () => {
+  it("initially displays the critical-depth duration and permits other selections", async () => {
+    app.close();
+    const times = { 10: [0, 10, 20], 60: [0, 30, 60], 120: [0, 60, 120] };
+    const patterns = { 10: { 4: [0, 0.1, 0] }, 60: { 4: [0, 0.8, 0] }, 120: { 4: [0, 0.5, 0] } };
+    app = await createApp({ designResult: {
+      ...designResult,
+      model_runs: [{ ...designResult.model_runs[0],
+        drawdown_summary: { ...designResult.model_runs[0].drawdown_summary, critical_duration_minutes: 120 } }],
+      basin_routing_times: times, basin_routing_depths: patterns,
+      basin_routing_mound: patterns, basin_routing_infil: patterns, basin_routing_cum_infil: patterns,
+    } });
+    user = userEvent.setup({ document: app.document });
+    setValue("inp-kh", 2);
+    await run();
+    const chartTitle = () => app.window.__charts.filter(chart =>
+      chart.canvas.canvas.id === "dashboard-chart").at(-1).config.options.plugins.title.text;
+    expect(el("dashboard-duration-select").value).toBe("60");
+    expect(chartTitle()).toBe("Ponded Depth for 60 min Storm");
+    await user.selectOptions(el("dashboard-duration-select"), "10");
+    expect(chartTitle()).toBe("Ponded Depth for 10 min Storm");
+    await user.click(within(el("tab-soakperf")).getByRole("button", { name: "Critical Drawdown" }));
+    expect(el("dashboard-duration-select").value).toBe("120");
+    expect(chartTitle()).toBe("Ponded Depth for 120 min Storm");
+    await user.click(within(el("tab-soakperf")).getByRole("button", { name: "Critical Depth" }));
+    expect(el("dashboard-duration-select").value).toBe("60");
+    expect(chartTitle()).toBe("Ponded Depth for 60 min Storm");
+  });
+
+  it("uses the first available duration when critical-depth data is unavailable", async () => {
+    app.close();
+    app = await createApp({ designResult: {
+      ...designResult,
+      model_runs: [{ ...designResult.model_runs[0],
+        depth_summary: { ...designResult.model_runs[0].depth_summary, critical_duration_minutes: 120 } }],
+    } });
+    user = userEvent.setup({ document: app.document });
+    setValue("inp-kh", 2);
+    await run();
+    expect(el("dashboard-duration-select").value).toBe("60");
+  });
+
   it("submits and locks the mound rise factor, then reuses it for maintenance", async () => {
     app.close();
     app = await createApp({ cloggingResult: { timeline: [] } });
@@ -234,10 +275,13 @@ describe("initial conditions and results", () => {
     expect(el("mound-rise-alpha-value").textContent).toBe("0.65");
     const body = await run();
     expect(body.mound_rise_alpha).toBe(0.65);
+    expect(body.pattern_rank).toBe(5);
     expect(el("run-condition-badge").textContent).toContain("mound rise factor = 0.65");
     expect(el("inp-mound-rise-alpha").disabled).toBe(true);
     await app.window.runCloggingAnalysis();
-    expect(requests("clogging").at(-1).body.mound_rise_alpha).toBe(0.65);
+    expect(requests("clogging").at(-1).body).toMatchObject({
+      mound_rise_alpha: 0.65, critical_pattern_rank: 5,
+    });
     app.window.clearResults();
     expect(el("inp-mound-rise-alpha").disabled).toBe(false);
   });

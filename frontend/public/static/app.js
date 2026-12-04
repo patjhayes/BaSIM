@@ -1559,7 +1559,7 @@ async function runSimulation() {
     design_gwl_m_ahd: parseFloat(document.getElementById("inp-design-gwl").value),
     initial_depth_m: parseFloat(document.getElementById("inp-initial-depth").value),
     base_aquifer_level_m_ahd: parseFloat(document.getElementById("inp-base-aquifer-lvl").value),
-    pattern_rank: !usingExternalHydrographs() && document.getElementById("inp-first-flush").checked ? 5 : 4,
+    pattern_rank: 5,
     first_flush_calculation: !usingExternalHydrographs() && document.getElementById("inp-first-flush").checked,
     design_aep_percent: designAep,
     basin_base_length_m: parseFloat(document.getElementById("inp-basin-length").value),
@@ -2019,7 +2019,9 @@ function initResultsDashboard(data) {
         durSelect.appendChild(opt);
       });
 
-  // Render chart for first duration
+  const criticalDuration = data.model_runs?.[0]?.depth_summary?.critical_duration_minutes;
+  if (durations.includes(criticalDuration)) durSelect.value = String(criticalDuration);
+
   renderResultsDashboard();
 }
 
@@ -2265,7 +2267,6 @@ async function runCloggingAnalysis() {
     }
 
     let cd = 60;
-    let cr = 4;
     const selectedModel = simulationData.selected_model || "green_ampt_hantush";
     if (simulationData.model_runs) {
         const run = simulationData.model_runs.find(r => r.model_key === selectedModel) || simulationData.model_runs[0];
@@ -2273,7 +2274,6 @@ async function runCloggingAnalysis() {
             const sum = run.depth_summary || run.summary;
             if (sum) {
                 cd = sum.critical_duration_minutes || sum.duration_minutes || 60;
-                cr = sum.critical_pattern_rank || sum.pattern_rank || 4;
             }
         }
     }
@@ -2289,7 +2289,7 @@ async function runCloggingAnalysis() {
         catchments: lastSimRequest.catchments,
         design_aep_percent: lastSimRequest.design_aep_percent,
         critical_duration_minutes: cd,
-        critical_pattern_rank: lastSimRequest.first_flush_calculation ? 5 : cr,
+        critical_pattern_rank: lastSimRequest.pattern_rank,
         first_flush_calculation: !!lastSimRequest.first_flush_calculation,
         basin_base_length_m: lastSimRequest.basin_base_length_m,
         basin_base_width_m: lastSimRequest.basin_base_width_m,

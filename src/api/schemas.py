@@ -81,7 +81,7 @@ class DesignAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     design_drain_time_hours: float = Field(24.0, gt=0)
     soil_moderation_factor: float = Field(0.5, gt=0)
     base_aquifer_level_m_ahd: float = 0.0
-    pattern_rank: int = Field(4, ge=1, le=10)
+    pattern_rank: int = Field(5, ge=1, le=10)
     first_flush_calculation: bool = False
     design_aep_percent: Optional[float] = Field(None, gt=0)
     initial_moisture_deficit: Optional[float] = Field(None, gt=0, le=0.5)
