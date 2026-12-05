@@ -6,6 +6,7 @@
     let lastSimRequest = null;   // exact body of the last /api/simulate run — reused by clogging so year 0 matches
     let resultsLocked = false;   // when true, design inputs are locked until results are cleared
     let basinSoilProfiles = {};
+    const TUTORIAL_MODE = new URLSearchParams(window.location.search).get("tutorial") === "1";
 
     const APP_CONFIG = window.BASIM_CONFIG || {};
     const configuredValue = (value) =>
@@ -1486,8 +1487,83 @@ async function previewExternalHydrographs() {
 document.addEventListener("DOMContentLoaded", wireExternalHydrographInput);
 
 // ── Run simulation ──────────────────────────────────────────────────────
-async function runSimulation() {
+async function loadTutorialExample() {
+    try {
+      const responses = await Promise.all([
+        fetch("/static/tutorial-design-request.json"),
+        fetch("/static/tutorial-design-result.json"),
+      ]);
+      if (responses.some(response => !response.ok)) throw new Error("Example files could not be loaded.");
+      const [request, result] = await Promise.all(responses.map(response => response.json()));
+      const values = {
+        "inp-project-name": "GAH-3D Basin Engine", "inp-scenario-name": "Tutorial example",
+        "inp-project-code": "", "inp-lat": request.latitude, "inp-lng": request.longitude,
+        "inp-kv": request.vertical_k_mm_per_hr * 24 / 1000,
+        "inp-kh": request.horizontal_k_mm_per_hr * 24 / 1000,
+        "inp-safety": request.soil_moderation_factor,
+        "inp-basin-length": request.basin_base_length_m, "inp-basin-width": request.basin_base_width_m,
+        "inp-basin-side-slope": request.basin_side_slope_ratio, "inp-basin-depth": request.basin_max_depth_m,
+        "inp-initial-depth": 0, "inp-basin-deficit": request.initial_moisture_deficit,
+        "inp-basin-suction": request.capillary_suction_head_m, "inp-basin-specific-yield": request.specific_yield,
+        "inp-mound-rise-alpha": 0, "inp-surface-lvl": request.surface_level_m_ahd,
+        "inp-design-gwl": request.design_gwl_m_ahd, "inp-base-aquifer-lvl": request.base_aquifer_level_m_ahd,
+        "inp-aeps": String(request.design_aep_percent), "inp-cc-scenario": "Historical",
+      };
+      if (simulationData) clearResults(true);
+      document.getElementById("inp-first-flush").checked = false;
+      const generatedInput = document.querySelector('input[name="inflow-source"][value="generated"]');
+      generatedInput.checked = true;
+      generatedInput.dispatchEvent(new Event("change", { bubbles: true }));
+      document.querySelector('input[name="geometry-mode"][value="trapezoidal"]').checked = true;
+      setGeometryMode("trapezoidal");
+      document.getElementById("inp-basin-param-mode").value = "custom";
+      document.getElementById("inp-basin-side-infil").checked = true;
+      document.getElementById("inp-basin-use-clogged").checked = false;
+      document.getElementById("inp-structures-enabled").checked = false;
+      basimStructures = [];
+      toggleStructuresUI();
+      renderStructuresList();
+      for (const [id, value] of Object.entries(values)) document.getElementById(id).value = String(value);
+      document.getElementById("inp-lat").dispatchEvent(new Event("change", { bubbles: true }));
+      document.querySelectorAll("#duration-grid input").forEach(input => {
+        input.checked = request.durations_minutes.includes(Number(input.value));
+      });
+      catchments = [{
+        name: "Roof", area_ha: 0.05, slope: 0.01,
+        paved_fraction: 0.9, supplementary_fraction: 0, grassed_fraction: 0.1,
+        soil_type: 2, amc: 2,
+        paved_additional_time_minutes: 0, supplementary_additional_time_minutes: 0, grassed_additional_time_minutes: 0,
+        paved_flow_path_length_m: 15, supplementary_flow_path_length_m: 10, grassed_flow_path_length_m: 20,
+        paved_flow_path_slope_pct: 1, supplementary_flow_path_slope_pct: 2, grassed_flow_path_slope_pct: 2,
+        paved_n_star: 0.011, supplementary_n_star: 0.013, grassed_n_star: 0.25,
+        paved_depression_storage_mm: 1, supplementary_depression_storage_mm: 1, grassed_depression_storage_mm: 5,
+      }];
+      renderCatchments();
+      updateBasinAdvancedMode();
+      updateBasinCloggedInputs();
+      updateClimateControls();
+      lastSimRequest = {
+        ...request, catchments, mound_rise_alpha: 0, initial_depth_m: 0,
+        basin_side_infil_enabled: true, basin_use_clogged_layer: false,
+        hydraulic_structures: [], first_flush_calculation: false,
+        project_name: "GAH-3D Basin Engine", scenario_name: "Tutorial example",
+      };
+      renderResults(result);
+      document.querySelector('.tab-btn[data-tab="tab-design"]').click();
+      return true;
+    } catch (error) {
+      console.error("Tutorial example failed:", error);
+      if (simulationData) clearResults(true);
+      alert("Could not load the tutorial example. Please reload and try again.");
+      return false;
+    }
+}
 
+async function runSimulation() {
+  if (TUTORIAL_MODE) {
+    await loadTutorialExample();
+    return;
+  }
   const khRaw = document.getElementById("inp-kh").value;
   if (!khRaw || isNaN(parseFloat(khRaw))) {
     alert("Aquifer Hydraulic Conductivity (Kh) is required — there is no default. See the Technical Reference Manual for typical Perth aquifer values.");
@@ -1877,8 +1953,8 @@ function setInputsLocked(locked) {
   if (lockBar) lockBar.style.display = locked ? "flex" : "none";
 }
 
-function clearResults() {
-  if (simulationData && !confirm(
+function clearResults(tutorialReset = false) {
+  if (simulationData && !(TUTORIAL_MODE && tutorialReset === true) && !confirm(
     "Clear the current results and unlock the design inputs?\n\n" +
     "Make sure you have saved a report first if you need a record — this cannot be undone."
   )) {
@@ -2251,6 +2327,10 @@ function openMaintenancePlanning() {
 }
 
 async function runCloggingAnalysis() {
+    if (TUTORIAL_MODE) {
+        alert("The tutorial does not submit maintenance analyses. Run this in your own design session.");
+        return;
+    }
     if (!simulationData || !lastSimRequest) {
         alert("Please run a base simulation first.");
         return;
@@ -2784,6 +2864,10 @@ function exportHydrographsCsv() {
 }
 
 function generateReport() {
+    if (TUTORIAL_MODE) {
+        alert("Reports are disabled in the demonstration. Generate a report from your own completed analysis.");
+        return;
+    }
     try {
         _generateReport();
     } catch (error) {

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { installBrowserShims } from "../support/browser-shims.js";
 import { demResponse, designResult, syntheticAscii } from "../support/fixtures.js";
 
-async function setup(page, { error } = {}) {
+async function setup(page, { error, tutorial = false } = {}) {
   const calls = [];
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -62,10 +62,103 @@ async function setup(page, { error } = {}) {
   });
   await page.route("**/static/LGA/*.geojson", route =>
     route.fulfill({ json: { type: "FeatureCollection", features: [] } }));
-  await page.goto("/");
+  await page.goto(tutorial ? "/?tutorial=1" : "/");
   await page.locator("#inp-kh").fill("2");
   return { calls, errors };
 }
+
+test("tutorial covers the input and results walkthrough without submitting or exporting", async ({ page }) => {
+  const { calls, errors } = await setup(page, { tutorial: true });
+  const titles = [];
+  const unavailable = [];
+  for (let i = 0; i < 150; i++) {
+    const title = await page.locator("#tutorial-title").textContent();
+    titles.push(title);
+    const error = await page.locator("#tutorial-error").textContent();
+    if (error) unavailable.push(title);
+    if (title === "Tutorial complete") break;
+    await page.locator("#tutorial-next").click();
+    await expect(page.locator("#tutorial-title")).not.toHaveText(title);
+  }
+  expect(titles).toContain("Box width");
+  expect(titles).toContain("DEM coordinate system");
+  expect(titles).toContain("Example design summary");
+  expect(titles).toContain("Final clogged thickness");
+  expect(titles.at(-1)).toBe("Tutorial complete");
+  expect(unavailable).toEqual([]);
+  expect(calls.filter(call => call.type === "design" || call.type === "clogging")).toEqual([]);
+  await expect(page.locator("#results-container")).toBeVisible();
+  await expect(page.locator("#inp-kh")).toHaveValue("6");
+  await expect(page.locator("#inp-kv")).toHaveValue("1.2");
+  await expect(page.locator("#inp-first-flush")).not.toBeChecked();
+  await expect(page.locator("#duration-grid input:checked")).toHaveCount(1);
+  await expect(page.locator('#duration-grid input[value="30"]')).toBeChecked();
+  await expect(page.locator("#inp-basin-side-infil")).toBeChecked();
+  await expect(page.locator("#table-results-summary tbody tr")).toHaveCount(2);
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#btn-report").click();
+  expect(errors).toEqual([]);
+});
+
+test("tutorial can be skipped and restarted without leaving demonstration mode", async ({ page }) => {
+  const { calls, errors } = await setup(page, { tutorial: true });
+  await page.getByLabel("First Flush Calculation").check();
+  await page.locator("#tutorial-skip").click();
+  await expect(page.locator("#tutorial-panel")).toBeHidden();
+  await page.locator("#tutorial-restart").click();
+  await expect(page.locator("#tutorial-title")).toHaveText("Welcome to BaSIM");
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#results-container")).toBeVisible();
+  await expect(page.locator("#inp-aeps")).toHaveValue("10");
+  await expect(page.locator('#duration-grid input[value="30"]')).toBeChecked();
+  await page.locator('.tab-btn[data-tab="tab-clogging"]').click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#tab-clogging").getByRole("button", { name: "Run Analysis" }).click();
+  expect(calls.filter(call => call.type === "design" || call.type === "clogging")).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("tutorial is isolated from an existing design tab", async ({ page, context }) => {
+  const original = await setup(page);
+  await page.locator("#inp-project-name").fill("My unfinished project");
+  await expect(page.locator("#tutorial-link")).toHaveAttribute("target", "_blank");
+  await expect(page.locator("#tutorial-link")).toHaveAttribute("href", "/index.html?tutorial=1");
+  const tutorialPage = await context.newPage();
+  const tutorial = await setup(tutorialPage, { tutorial: true });
+  await tutorialPage.locator("#btn-run").click();
+  await expect(tutorialPage.locator("#results-container")).toBeVisible();
+  await expect(page.locator("#inp-project-name")).toHaveValue("My unfinished project");
+  await expect(page.locator("#results-container")).toBeHidden();
+  expect(original.calls).toEqual([]);
+  expect(tutorial.calls.filter(call => call.type === "design")).toEqual([]);
+  expect([...original.errors, ...tutorial.errors]).toEqual([]);
+});
+
+test("tutorial controls remain usable on mobile and can be dismissed with Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const { errors } = await setup(page, { tutorial: true });
+  await page.locator("#tutorial-next").click();
+  await expect(page.locator("#tutorial-title")).toHaveText("Project name");
+  const panel = await page.locator("#tutorial-panel").boundingBox();
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(375);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#tutorial-panel")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("tutorial reports a missing example instead of showing stale results or submitting", async ({ page }) => {
+  const { calls } = await setup(page, { tutorial: true });
+  await page.route("**/static/tutorial-design-result.json", route => route.fulfill({ status: 404 }));
+  const dialog = page.waitForEvent("dialog");
+  const click = page.locator("#btn-run").click();
+  const alert = await dialog;
+  expect(alert.message()).toContain("Could not load the tutorial example");
+  await alert.accept();
+  await click;
+  await expect(page.locator("#results-container")).toBeHidden();
+  expect(calls.filter(call => call.type === "design")).toEqual([]);
+});
 
 async function inputSlider(page, selector, value) {
   await page.locator(selector).evaluate((element, next) => {

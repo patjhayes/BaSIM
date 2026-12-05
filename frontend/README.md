@@ -39,6 +39,25 @@ browser. The E2E tests use a local Vite server, real browser canvas drawing,
 mocked APIs and test doubles for external authentication, map and chart
 libraries. No external service is contacted.
 
+## Guided tutorial
+
+The **Start tutorial** link opens a separate demonstration tab, leaving the
+original design and any uploaded files in the original tab. Next, Back, Skip
+guide, Escape and Restart guide control the walkthrough. The tutorial does not
+submit design or maintenance jobs, consume credits, or export reports.
+
+Run Analysis in the tutorial restores a matching, precomputed offline design
+example before showing its results. It is a historical parity fixture using
+rank 4, not a current engineering design; normal design analyses use rank 5.
+The demonstration does not include maintenance results because the available
+maintenance fixture describes a different scenario. Run and review maintenance
+planning in a real project. Do not use the example for engineering decisions.
+
+The example request and response under `public/static/tutorial-design-*.json`
+are copies of `tests/fixtures/gah_baseline/design_request.json` and
+`design_result.json`. If replacing them, regenerate and verify the request,
+response, displayed inputs, selection rank and explanatory text together.
+
 Custom inflows are previewed through the authenticated multipart endpoint before
 analysis submission. The backend accepts CSV and TS1 files only; configured
 limits are 20 files, 5 MB per file, and 100,000 rows per file.

@@ -25,6 +25,41 @@ body {
   line-height: 1.55;
 }
 
+#tutorial-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1100;
+  padding: .5rem 1rem;
+  background: #fff3c4;
+  color: #713f12;
+  border-bottom: 2px solid #ca8a04;
+  font-size: .85rem;
+}
+#tutorial-banner button { margin: 0 .5rem; padding: .2rem .5rem; }
+#tutorial-panel {
+  position: fixed;
+  z-index: 1200;
+  right: 1rem;
+  bottom: 1rem;
+  width: min(390px, calc(100vw - 2rem));
+  max-height: 45vh;
+  overflow: auto;
+  padding: 1rem;
+  background: white;
+  border: 2px solid var(--primary);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+#tutorial-panel[hidden] { display: none; }
+#tutorial-panel h2 { font-size: 1.1rem; margin: .25rem 0; }
+#tutorial-panel p { margin-bottom: .6rem; }
+#tutorial-progress { color: var(--muted); font-size: .8rem; }
+#tutorial-error { color: var(--danger); }
+.tutorial-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
+.tutorial-actions button, #tutorial-restart { cursor: pointer; }
+.tutorial-actions button { padding: .4rem .7rem; }
+.tutorial-highlight { outline: 3px solid #d97706 !important; outline-offset: 3px; }
+
 /* scrollbar */
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
