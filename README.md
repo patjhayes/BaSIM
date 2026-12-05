@@ -25,9 +25,7 @@ job state because status and event history are persisted in Redis.
 ## Setup
 
 Python 3.10 and Node 22 are the validated local versions.
-Render installs `requirements.txt`; the separate `requirements.in` and
-`scripts/build_env.ps1` are for the legacy desktop environment and write
-`requirements-desktop.lock.txt`, not the production requirements.
+Render installs `requirements.txt`.
 `requirements-dev.txt` includes the optional calibration dependencies and pytest.
 
 ```powershell

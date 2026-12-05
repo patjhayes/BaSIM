@@ -25,7 +25,16 @@ async function setup(page, { error, tutorial = false } = {}) {
     const url = new URL(request.url());
     let response;
     let status = 200;
-    if (url.pathname === "/api/basin/extract-dem") {
+    if (url.pathname === "/api/spatial/dem-inspect") {
+      response = { detected_crs: null, requires_selection: true };
+    } else if (url.pathname === "/api/spatial/dem-overlay") {
+      response = {
+        overlay_url: "data:image/png;base64,AA==",
+        bounds_wgs84: [[-32, 115], [-31, 116]], crs: "EPSG:7850",
+        resolution_m: 2, min_elev_mAHD: 10, max_elev_mAHD: 12,
+        grid_metadata: { name: "GDA2020 / MGA zone 50", datum: "GDA2020", scale_factor: 0.9996, warnings: [] },
+      };
+    } else if (url.pathname === "/api/basin/extract-dem") {
       const body = request.postData();
       const value = name => body.match(new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]+)`))?.[1];
       const base = Number(value("base_slice_pct"));
@@ -271,8 +280,10 @@ test("first flush locks and runs only the 1 EY one-hour storm", async ({ page })
 test("DEM upload shows real canvas overlays, live slider values and non-blocking warnings", async ({ page }) => {
   const { calls, errors } = await setup(page);
   await page.getByLabel("DEM Upload").check();
-  await page.locator("#dem-epsg").fill("7850");
   await page.locator("#dem-file").setInputFiles({ name: "basin.asc", mimeType: "text/plain", buffer: Buffer.from(syntheticAscii) });
+  await expect(page.locator("#dem-crs-drawer")).toHaveAttribute("open", "");
+  await page.locator("#dem-epsg").selectOption("7850");
+  await page.getByRole("button", { name: "Extract / refresh DEM" }).click();
   await expect(page.locator("#dem-status")).toHaveText("DEM extracted.");
   await expect(page.locator(".dem-legend")).toContainText("Crest contour");
   await expect(page.locator(".dem-legend")).toContainText("Selected base contour");

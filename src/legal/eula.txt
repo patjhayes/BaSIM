@@ -12,7 +12,7 @@ This End‑User License Agreement (the “Agreement”) is a legal agreement bet
 
 2. Ownership and Third‑Party Components
 2.1 Ownership. The Software is licensed, not sold. We and our licensors retain all rights, title, and interest in and to the Software.
-2.2 Open‑Source and Third‑Party Materials. The Software uses third‑party components (e.g., MODFLOW 6, FloPy, NumPy, Pandas, Matplotlib, Pillow, and others) governed by their respective licenses. You agree to comply with those licenses. Nothing in this Agreement limits your rights under applicable open‑source licenses.
+2.2 Open‑Source and Third‑Party Materials. The Software uses third‑party components (e.g., NumPy, Pandas, Matplotlib, Pillow, and others) governed by their respective licenses. You agree to comply with those licenses. Nothing in this Agreement limits your rights under applicable open‑source licenses.
 
 3. Acceptable Use and Restrictions
 3.1 You must not: (a) rent, lease, sublicense, distribute, or make the Software available to third parties (including timesharing or service bureau use); (b) circumvent or attempt to bypass license controls, activation, or usage limits; (c) reverse engineer, decompile, or disassemble the Software except to the extent such restriction is prohibited by applicable law; (d) remove or obscure proprietary notices; or (e) use the Software to develop a competing product.

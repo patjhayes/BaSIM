@@ -2,8 +2,7 @@
 DEM Parser for BaSIM – read elevation grids from DEM files.
 
 Supports USGS DEM (*.dem) and GeoTIFF (*.tif/*.tiff) formats.
-Returns a raw DEMGrid dataclass suitable for direct MODFLOW model
-construction (no rectangular approximation – the grid IS the model).
+Returns a raw DEMGrid dataclass containing the elevation grid.
 
 The parser is CRS-agnostic: it reads cell sizes in whatever linear units
 the DEM uses.  For GeoTIFF with geographic (lat/lon) CRS a warning flag
