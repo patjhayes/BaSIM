@@ -19,6 +19,7 @@ from ..climate_change import apply_climate_change_factors
 from ..external_hydrographs import hydrograph_result_from_external
 from ..hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
 from ..models.common import AEP, Coordinate, Project, ProjectSettings
+from ..models.results import HydrographResult, SoakwellTimeSeries
 from ..pipeline import DataRepository, run_full_pipeline
 
 
@@ -101,6 +102,32 @@ def _validate_request(request: DesignRequest) -> None:
 def _emit(progress: Optional[ProgressCallback], event: dict[str, Any]) -> None:
     if progress is not None:
         progress(event)
+
+
+def _water_balance_series(hydrograph: HydrographResult, series: SoakwellTimeSeries) -> dict[str, Any]:
+    """Return interval-average flows and boundary storage for one routed event."""
+    initial_sample = series.initial_storage_m3 > 0
+    offset = 1 if initial_sample else 0
+    timestep = series.timestep_minutes
+    seconds = timestep * 60.0
+    count = len(series.storage_volume_m3) - offset
+    previous_infiltration = 0.0
+    infiltration = []
+    for cumulative in series.cumulative_infiltration_m3[offset:]:
+        infiltration.append((cumulative - previous_infiltration) / seconds)
+        previous_infiltration = cumulative
+    return {
+        "time_minutes": [index * timestep for index in range(count + 1)],
+        "storage_m3": [series.initial_storage_m3, *series.storage_volume_m3[offset:]],
+        "inflow_cms": [
+            hydrograph.discharge_cms[index] if index < len(hydrograph.discharge_cms) else 0.0
+            for index in range(count)
+        ],
+        "infiltration_cms": infiltration,
+        "structure_outflow_cms": [
+            volume / seconds for volume in series.structure_outflow_m3[offset:]
+        ],
+    }
 
 
 def run_design_analysis(
@@ -371,6 +398,7 @@ def run_design_analysis(
     dashboard_mound = {}
     dashboard_infiltration = {}
     dashboard_cumulative_infiltration = {}
+    dashboard_balance = {}
     for duration, routed in routed_by_duration.items():
         if not routed:
             continue
@@ -379,6 +407,7 @@ def run_design_analysis(
         dashboard_mound[duration] = {}
         dashboard_infiltration[duration] = {}
         dashboard_cumulative_infiltration[duration] = {}
+        dashboard_balance[duration] = {}
         for _, hydrograph, timeseries in routed:
             rank = hydrograph.pattern_rank
             dashboard_depths[duration][rank] = timeseries.depth_m
@@ -389,6 +418,7 @@ def run_design_analysis(
             dashboard_cumulative_infiltration[duration][rank] = (
                 timeseries.cumulative_infiltration_m3
             )
+            dashboard_balance[duration][rank] = _water_balance_series(hydrograph, timeseries)
 
     warnings = []
     if model_runs and model_runs[0]["drawdown_summary"].get("reached_equilibrium") is False:
@@ -449,6 +479,7 @@ def run_design_analysis(
         "basin_routing_mound": dashboard_mound,
         "basin_routing_infil": dashboard_infiltration,
         "basin_routing_cum_infil": dashboard_cumulative_infiltration,
+        "basin_routing_balance": dashboard_balance,
         "hyetographs": hyetographs,
         "hydrographs": hydrographs,
         "design_rainfalls_used": design_rainfalls_used,
@@ -628,6 +659,10 @@ def _run_external_design(
         "basin_routing_mound": {},
         "basin_routing_infil": {},
         "basin_routing_cum_infil": {},
+        "external_water_balance": [
+            {"filename": external["filename"], **_water_balance_series(hydrograph, timeseries)}
+            for external, hydrograph, timeseries in routed
+        ],
         "hyetographs": [],
         "hydrographs": [
             {

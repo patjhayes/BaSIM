@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { installBrowserShims } from "../support/browser-shims.js";
 import { demResponse, designResult, syntheticAscii } from "../support/fixtures.js";
 
-async function setup(page, { error, tutorial = false } = {}) {
+async function setup(page, { error, tutorial = false, design = designResult } = {}) {
   const calls = [];
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -50,7 +50,7 @@ async function setup(page, { error, tutorial = false } = {}) {
     } else if (url.pathname === "/api/jobs/job-1") {
       response = { status: "completed" };
     } else if (url.pathname === "/api/jobs/job-1/result") {
-      response = designResult;
+      response = design;
     } else if (url.pathname === "/api/soil-profiles") {
       response = [{ name: "Sand", specific_yield: 0.27 }];
     } else if (url.pathname === "/api/soil-landscape") {
@@ -337,6 +337,26 @@ test("DEM map remains available when the pseudo-base needs adjustment", async ({
   await expect(page.locator("#dem-status")).toHaveText("DEM extracted.");
   await expect(page.locator("#dem-summary")).toContainText("Equivalent");
   expect(errors.filter(message => !message.includes("server responded with a status of 422"))).toEqual([]);
+});
+
+test("DEM section shows independent above-crest pond and connected mound peaks", async ({ page }) => {
+  const summary = { ...designResult.model_runs[0].depth_summary, peak_depth_m: 2.3, peak_mound_height_m: 0.5 };
+  const { errors } = await setup(page, { design: {
+    ...designResult, model_runs: [{ ...designResult.model_runs[0], depth_summary: summary }],
+  } });
+  await page.getByLabel("DEM Upload").check();
+  await page.locator("#dem-file").setInputFiles({ name: "basin.asc", mimeType: "text/plain", buffer: Buffer.from(syntheticAscii) });
+  await page.getByRole("button", { name: "Extract / refresh DEM" }).click();
+  await expect(page.locator("#dem-status")).toHaveText("DEM extracted.");
+  await page.locator("#inp-design-gwl").fill("10.3");
+  await page.evaluate(() => { window.__sectionFills = []; window.__sectionTexts = []; });
+  await page.locator("#btn-run").click();
+  await expect(page.locator("#results-container")).toBeVisible();
+  const drawn = await page.evaluate(() => ({ fills: window.__sectionFills, texts: window.__sectionTexts }));
+  expect(drawn.fills).toEqual(expect.arrayContaining(["rgba(96, 165, 250, 0.45)", "rgba(59, 130, 246, 0.55)"]));
+  expect(drawn.texts.map(item => item.text)).toEqual(expect.arrayContaining(["Peak pond 12.30", "Peak mound 10.80"]));
+  expect(drawn.texts.some(item => item.text.includes("different times"))).toBe(true);
+  expect(errors).toEqual([]);
 });
 
 test("connected clogged design submits real inputs and displays results", async ({ page }) => {

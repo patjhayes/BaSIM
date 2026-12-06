@@ -29,6 +29,7 @@ from soakhydro.hydraulics.structures import (
 from soakhydro.models.common import AEP
 from soakhydro.models.results import HydrographResult
 from soakhydro.hydraulics.routing import route_through_basin
+from soakhydro.application.design import _water_balance_series
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────
@@ -337,6 +338,26 @@ class TestRoutingWithStructures:
              "pit_length_m": 0.9, "pit_width_m": 0.9, "pit_opening_ratio": 0.5},
         ])
         assert max(ts_pit.depth_m) < max(ts_no.depth_m)
+
+    def test_pit_outflow_is_excluded_from_infiltration_rates(self):
+        hydro = _hydrograph(peak=0.3, n=40)
+        ts = _route(hydro, structures=[
+            {"type": "grated_pit", "pit_inlet_level_m_ahd": 10.2,
+             "pit_length_m": 0.9, "pit_width_m": 0.9, "pit_opening_ratio": 0.5},
+        ])
+        balance = _water_balance_series(hydro, ts)
+        dt_s = hydro.timestep_minutes * 60
+        rounding_tolerance = 0.00005 * 8 * 5 * dt_s / 86400 + 0.000001
+        previous = 0.0
+        assert max(ts.structure_outflow_m3) > 0
+        for i, cumulative in enumerate(ts.cumulative_infiltration_m3):
+            infiltrated = cumulative - previous
+            assert ts.infiltration_rate_m_per_day[i] * 8 * 5 * dt_s / 86400 == pytest.approx(
+                infiltrated, abs=rounding_tolerance)
+            assert balance["infiltration_cms"][i] * dt_s == pytest.approx(infiltrated)
+            assert balance["structure_outflow_cms"][i] * dt_s == pytest.approx(
+                ts.structure_outflow_m3[i])
+            previous = cumulative
 
     def test_multiple_structures(self):
         """Multiple structures on one basin — all extract water, mass

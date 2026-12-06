@@ -1963,6 +1963,10 @@ function clearResults(tutorialReset = false) {
   simulationData = null;
   lastSimRequest = null;
   cloggingTimelineData = null;
+  for (const chart of [dashboardChartInstance, dashboardSecondaryChartInstance, dashboardBalanceChartInstance]) {
+    if (chart) chart.destroy();
+  }
+  dashboardChartInstance = dashboardSecondaryChartInstance = dashboardBalanceChartInstance = null;
   // Hide results, restore the pre-run placeholder.
   document.getElementById("results-container").style.display = "none";
   const ph = document.getElementById("placeholder");
@@ -1975,6 +1979,7 @@ function clearResults(tutorialReset = false) {
 
 let dashboardChartInstance = null;
 let dashboardSecondaryChartInstance = null;
+let dashboardBalanceChartInstance = null;
 let dashboardCloggingChartInstance = null;
 let clogYearDepthChartInstance = null;
 let clogYearDrawdownChartInstance = null;
@@ -2076,15 +2081,104 @@ function medianDepthChartConfig(data) {
 }
 
 
+function elevationScale(data) {
+    const invert = data?.basin_geometry?.invert_m_ahd ?? lastSimRequest?.surface_level_m_ahd;
+    if (!Number.isFinite(invert)) return {};
+    return { elevation: {
+        type: "linear", position: "right",
+        title: { display: true, text: "Elevation (m AHD)" },
+        grid: { drawOnChartArea: false },
+        afterDataLimits: scale => {
+            scale.min = scale.chart.scales.y.min;
+            scale.max = scale.chart.scales.y.max;
+        },
+        afterBuildTicks: scale => {
+            scale.ticks = scale.chart.scales.y.ticks.map(tick => ({ ...tick }));
+        },
+        ticks: { callback: value => (Number(value) + invert).toFixed(2) },
+    }};
+}
+
+function waterBalanceChartConfig(series, title) {
+    const times = series?.time_minutes;
+    const storage = series?.storage_m3;
+    const flows = [series?.inflow_cms, series?.infiltration_cms, series?.structure_outflow_cms];
+    if (!Array.isArray(times) || times.length < 2 || !Array.isArray(storage) ||
+        storage.length !== times.length ||
+        !flows.every(flow => Array.isArray(flow) && flow.length === times.length - 1) ||
+        ![times, storage, ...flows].every(values => values.every(Number.isFinite)) ||
+        !times.every((time, index) => index === 0 || time > times[index - 1])) return null;
+    const labels = ["Inflow", "Infiltration", "Hydraulic structures"];
+    const colors = ["#2563eb", "#16a34a", "#dc2626"];
+    const datasets = flows.map((flow, index) => ({
+        label: labels[index] + " (m³/s)",
+        data: [...flow.map((value, i) => ({ x: times[i], y: value })),
+            { x: times[times.length - 1], y: flow[flow.length - 1] }],
+        borderColor: colors[index], borderWidth: 2, pointRadius: 0,
+        stepped: "before", yAxisID: "y",
+    }));
+    datasets.push({
+        label: "Stored volume (m³)",
+        data: times.map((time, i) => ({ x: time, y: storage[i] })),
+        borderColor: "#9333ea", borderWidth: 2, pointRadius: 0, yAxisID: "volume",
+    });
+    return {
+        type: "line", data: { datasets },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { title: { display: true, text: title }, legend: { position: "bottom" } },
+            scales: {
+                x: { type: "linear", title: { display: true, text: "Time (minutes)" } },
+                y: { min: 0, title: { display: true, text: "Flow rate (m³/s)" } },
+                volume: { min: 0, position: "right", title: { display: true, text: "Stored volume (m³)" },
+                    grid: { drawOnChartArea: false } },
+            },
+        },
+    };
+}
+
+function renderWaterBalance(series, title) {
+    if (dashboardBalanceChartInstance) dashboardBalanceChartInstance.destroy();
+    dashboardBalanceChartInstance = null;
+    const config = waterBalanceChartConfig(series, title);
+    document.getElementById("dashboard-balance-chart-container").style.display = config ? "" : "none";
+    document.getElementById("dashboard-balance-note").textContent = config
+        ? "Flow rates are timestep averages. Water above the crest remains in storage; it is not an automatic outflow."
+        : "Water-balance data is unavailable for this event.";
+    if (config) dashboardBalanceChartInstance = new Chart(
+        document.getElementById("dashboard-balance-chart").getContext("2d"), config);
+}
+
 function initResultsDashboard(data) {
   const durSelect = document.getElementById("dashboard-duration-select");
   durSelect.style.display = "";
   durSelect.innerHTML = "";
 
+  const external = data.external_water_balance?.length > 0;
+  document.getElementById("dashboard-select-label").textContent = external ? "Select Hydrograph:" : "Select Duration:";
+  for (const id of ["dashboard-critical-depth", "dashboard-critical-drawdown",
+      "dashboard-chart-container", "dashboard-secondary-chart-container", "dashboard-infiltration-note"]) {
+      document.getElementById(id).style.display = external ? "none" : "";
+  }
+  document.getElementById("dashboard-elevation-note").style.display = "none";
+  if (external) {
+      data.external_water_balance.forEach((event, index) => {
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = event.filename;
+          durSelect.appendChild(option);
+      });
+      const index = data.model_runs?.[0]?.depth_summary?.critical_pattern_rank - 1;
+      if (Number.isInteger(index) && data.external_water_balance[index]) durSelect.value = String(index);
+      document.getElementById("spill-warning").style.display = "none";
+      renderResultsDashboard();
+      return;
+  }
   if (!data.basin_routing_times || Object.keys(data.basin_routing_times).length === 0) {
       console.warn("No routing data for dashboard");
-        return;
-      }
+      renderWaterBalance(null, "");
+      return;
+  }
 
   // Populate durations dropdown
   const durations = Object.keys(data.basin_routing_times).map(Number).sort((a,b)=>a-b);
@@ -2103,6 +2197,11 @@ function initResultsDashboard(data) {
 
 function renderResultsDashboard() {
     const durSelect = document.getElementById("dashboard-duration-select");
+    if (simulationData?.external_water_balance?.length) {
+        const event = simulationData.external_water_balance[Number(durSelect.value)];
+        renderWaterBalance(event, event ? `Water balance — ${event.filename}` : "Water balance");
+        return;
+    }
     const dur = parseInt(durSelect.value);
 
     if (!simulationData || !simulationData.basin_routing_times || !simulationData.basin_routing_times[dur]) return;
@@ -2147,8 +2246,7 @@ function renderResultsDashboard() {
     if (spillWarning) {
         if (spilled) {
             spillWarning.style.display = "block";
-            const spillVol = simulationData.model_runs && simulationData.model_runs.length > 0 ? (simulationData.model_runs[0].depth_summary.total_overflow_m3 || 0) : 0;
-            spillWarning.innerHTML = `⚠️ Basin spills in the median storm. Approximate overflow volume: ${spillVol.toFixed(2)} m³.`;
+            spillWarning.textContent = "The highlighted event exceeds the crest. Water above the crest remains pooled in storage; no automatic overflow is routed.";
         } else {
             spillWarning.style.display = "none";
         }
@@ -2157,9 +2255,12 @@ function renderResultsDashboard() {
     const datasets = [];
     for (const [patternRank, depths] of Object.entries(depthsByPattern)) {
         const isMedian = patternRank === medianPattern;
+        const eventTimes = simulationData.basin_routing_balance?.[dur]?.[patternRank]?.time_minutes;
+        const plotTimes = eventTimes?.length === depths.length + 1 ? eventTimes.slice(1)
+            : eventTimes?.length === depths.length ? eventTimes : times;
         datasets.push({
             label: `Pattern ${patternRank}`,
-            data: times.map((t, i) => ({ x: t, y: depths[i] })),
+            data: depths.map((depth, i) => ({ x: plotTimes[i], y: depth })),
             borderColor: isMedian ? "#1a6b4f" : "rgba(100,116,139,0.3)",
             borderWidth: isMedian ? 3 : 1,
             pointRadius: 0,
@@ -2170,6 +2271,8 @@ function renderResultsDashboard() {
     }
 
     const ctx = document.getElementById("dashboard-chart").getContext("2d");
+    const elevation = elevationScale(simulationData);
+    document.getElementById("dashboard-elevation-note").style.display = elevation.elevation ? "none" : "";
     if (dashboardChartInstance) dashboardChartInstance.destroy();
     dashboardChartInstance = new Chart(ctx, {
         type: 'line',
@@ -2209,7 +2312,8 @@ function renderResultsDashboard() {
             },
             scales: {
                 x: { type: 'linear', title: { display: true, text: "Time (minutes)" } },
-                y: { title: { display: true, text: "Water Depth (m)" }, min: 0 }
+                y: { title: { display: true, text: "Water Depth (m)" }, min: 0 },
+                ...elevation
             }
         }
     });
@@ -2222,6 +2326,9 @@ function renderResultsDashboard() {
         const mound = moundByPattern[medianPattern];
         const infil = infilByPattern[medianPattern];
         const cumInfil = cumInfilByPattern[medianPattern];
+        const eventTimes = simulationData.basin_routing_balance?.[dur]?.[medianPattern]?.time_minutes;
+        const plotTimes = eventTimes?.length === mound.length + 1 ? eventTimes.slice(1)
+            : eventTimes?.length === mound.length ? eventTimes : times;
 
         dashboardSecondaryChartInstance = new Chart(secCtx, {
             type: 'line',
@@ -2229,7 +2336,7 @@ function renderResultsDashboard() {
                 datasets: [
                     {
                         label: 'Mound Height (m)',
-                        data: times.map((t, i) => ({ x: t, y: mound[i] })),
+                        data: mound.map((value, i) => ({ x: plotTimes[i], y: value })),
                         borderColor: '#2563eb',
                         borderWidth: 2,
                         pointRadius: 0,
@@ -2238,18 +2345,18 @@ function renderResultsDashboard() {
                         yAxisID: 'y'
                     },
                     {
-                        label: 'Effective Infil (m/day)',
-                        data: times.map((t, i) => ({ x: t, y: infil[i] })),
+                        label: 'Base-area-equivalent infiltration (m/day)',
+                        data: infil.map((value, i) => ({ x: plotTimes[i], y: value })),
                         borderColor: '#16a34a',
                         borderWidth: 2,
                         pointRadius: 0,
                         fill: false,
                         tension: 0.1,
-                        yAxisID: 'y'
+                        yAxisID: 'rate'
                     },
                     {
                         label: 'Cum. Infiltration (m³)',
-                        data: times.map((t, i) => ({ x: t, y: cumInfil[i] })),
+                        data: cumInfil.map((value, i) => ({ x: plotTimes[i], y: value })),
                         borderColor: '#9333ea',
                         borderWidth: 2,
                         pointRadius: 0,
@@ -2273,8 +2380,13 @@ function renderResultsDashboard() {
                         type: 'linear',
                         display: true,
                         position: 'left',
-                        title: { display: true, text: "Height (m) / Rate (m/d)" },
+                        title: { display: true, text: "Mound height (m)" },
                         min: 0
+                    },
+                    rate: {
+                        type: 'linear', position: 'right', min: 0,
+                        title: { display: true, text: "Infiltration rate (m/day)" },
+                        grid: { drawOnChartArea: false }
                     },
                     y1: {
                         type: 'linear',
@@ -2288,6 +2400,8 @@ function renderResultsDashboard() {
             }
         });
     }
+    renderWaterBalance(simulationData.basin_routing_balance?.[dur]?.[medianPattern],
+        `Water balance — ${dur} min, highlighted pattern ${medianPattern}`);
 }
 
 function ambientGroundwaterAnnotation() {
@@ -2755,9 +2869,12 @@ function _pondedDepthImage(data, dur, title, fallbackSeries) {
     const datasets = [];
     for (const [rank, depths] of Object.entries(depthsByPattern)) {
         const isMed = rank === medianPattern;
+        const eventTimes = data.basin_routing_balance?.[dur]?.[rank]?.time_minutes;
+        const plotTimes = eventTimes?.length === depths.length + 1 ? eventTimes.slice(1)
+            : eventTimes?.length === depths.length ? eventTimes : times;
         datasets.push({
             label: `Pattern ${rank}`,
-            data: times.map((t, i) => ({ x: t, y: depths[i] })),
+            data: depths.map((depth, i) => ({ x: plotTimes[i], y: depth })),
             borderColor: isMed ? "#1a6b4f" : "rgba(100,116,139,0.35)",
             borderWidth: isMed ? 3 : 1,
             pointRadius: 0, fill: false, tension: 0.1,
@@ -2784,6 +2901,7 @@ function _pondedDepthImage(data, dur, title, fallbackSeries) {
             scales: {
                 x: { type: "linear", title: { display: true, text: "Time (minutes)" } },
                 y: { title: { display: true, text: "Water Depth (m)" }, min: 0 },
+                ...elevationScale(data),
             },
         },
     });
@@ -3208,6 +3326,19 @@ function _generateReport() {
         heading("Critical Drawdown", 12, 6);
         image(_pondedDepthImage(simulationData, ddDur, `Ponded Depth \u2014 Critical Drawdown Event (${ddDur} min)`, run0.timeseries_drawdown),
             null, contentW);
+        for (const [label, summary] of [["Critical depth", run0.depth_summary], ["Critical drawdown", run0.drawdown_summary]]) {
+            const balance = simulationData.basin_routing_balance?.[summary.critical_duration_minutes]?.[summary.critical_pattern_rank]
+                ?? simulationData.external_water_balance?.[summary.critical_pattern_rank - 1];
+            const config = waterBalanceChartConfig(balance, `${label} event water balance`);
+            if (balance && !config) throw new Error(`Invalid ${label.toLowerCase()} water-balance data.`);
+            if (config) {
+                heading(`${label} water balance`, 12, 6);
+                const balanceImage = _renderChartToImage(config, 920, 350);
+                if (!balanceImage) throw new Error(`Could not render the ${label.toLowerCase()} water-balance chart.`);
+                image(balanceImage,
+                    "Flows are timestep averages; water above the crest remains in storage.", contentW);
+            }
+        }
     }
 
     // ── 7. Clogging assessment ──

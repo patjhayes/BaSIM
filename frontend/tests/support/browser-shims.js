@@ -80,11 +80,23 @@ export function installBrowserShims() {
     destroy() {}
   };
   window.__demStrokes = [];
+  window.__sectionFills = [];
+  window.__sectionTexts = [];
   if (window.CanvasRenderingContext2D) {
     const stroke = window.CanvasRenderingContext2D.prototype.stroke;
+    const fill = window.CanvasRenderingContext2D.prototype.fill;
+    const fillText = window.CanvasRenderingContext2D.prototype.fillText;
     window.CanvasRenderingContext2D.prototype.stroke = function (...args) {
       if (this.canvas.id === "dem-canvas") window.__demStrokes.push(this.strokeStyle);
       return stroke.apply(this, args);
+    };
+    window.CanvasRenderingContext2D.prototype.fill = function (...args) {
+      if (this.canvas.id === "section-canvas") window.__sectionFills.push(this.fillStyle);
+      return fill.apply(this, args);
+    };
+    window.CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...args) {
+      if (this.canvas.id === "section-canvas") window.__sectionTexts.push({ text, x, y });
+      return fillText.call(this, text, x, y, ...args);
     };
   }
 }

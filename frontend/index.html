@@ -35,7 +35,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js"></script>
 
   <!-- BaSIM 2D section + plan module -->
-  <script src="/static/basim-section.js?v=6"></script>
+  <script src="/static/basim-section.js?v=7"></script>
 
   <!-- App CSS -->
   <link rel="stylesheet" href="/static/style.css?v=24" />
@@ -589,10 +589,10 @@
         <!-- Results Dashboard (formerly soakperf) -->
         <div class="tab-panel" id="tab-soakperf">
           <div class="dashboard-controls" style="margin-bottom: 1rem; display: flex; gap: 1rem; align-items: center;">
-             <label style="font-weight: 600; font-size: 0.85rem;">Select Duration:</label>
+             <label for="dashboard-duration-select" id="dashboard-select-label" style="font-weight: 600; font-size: 0.85rem;">Select Duration:</label>
              <select id="dashboard-duration-select" onchange="renderResultsDashboard()" style="padding: 0.3rem; border-radius: 4px; border: 1px solid #ccc;"></select>
-             <button class="btn btn-primary btn-sm" onclick="showCriticalDuration()" style="margin-left:auto">Critical Depth</button>
-             <button class="btn btn-outline btn-sm" onclick="showCriticalDrawdown()">Critical Drawdown</button>
+             <button id="dashboard-critical-depth" class="btn btn-primary btn-sm" onclick="showCriticalDuration()" style="margin-left:auto">Critical Depth</button>
+             <button id="dashboard-critical-drawdown" class="btn btn-outline btn-sm" onclick="showCriticalDrawdown()">Critical Drawdown</button>
              <button class="btn btn-outline btn-sm" onclick="openMaintenancePlanning()" id="btn-run-clogging" style="display:none; border-color: #f59e0b; color: #d97706;">Maintenance Planning →</button>
           </div>
           <div id="spill-warning" style="display:none; background-color: #fef2f2; color: #991b1b; padding: 0.5rem 1rem; border-left: 4px solid #ef4444; margin-bottom: 1rem; border-radius: 4px; font-weight: 600;">
@@ -601,9 +601,15 @@
           <div id="dashboard-chart-container" style="height: 400px; width: 100%; position: relative; margin-bottom: 2rem;">
              <canvas id="dashboard-chart"></canvas>
           </div>
+          <p id="dashboard-elevation-note" style="display:none;font-size:.8rem;color:var(--muted)">Elevation axis unavailable: the run's invert elevation is missing.</p>
           <div id="dashboard-secondary-chart-container" style="height: 300px; width: 100%; position: relative;">
              <canvas id="dashboard-secondary-chart"></canvas>
           </div>
+          <p id="dashboard-infiltration-note" style="font-size:.8rem;color:var(--muted)">Infiltration rate is infiltrated volume per timestep divided by the equivalent base area; pit and other structure outflows are excluded. It is not soil conductivity.</p>
+          <div id="dashboard-balance-chart-container" style="height: 350px; width: 100%; position: relative; margin-top: 1.5rem;">
+             <canvas id="dashboard-balance-chart" aria-label="Event inflow, infiltration, structure outflow and stored volume" role="img"></canvas>
+          </div>
+          <p id="dashboard-balance-note" style="font-size:.8rem;color:var(--muted)">Flow rates are timestep averages. Water above the crest remains in storage; it is not an automatic outflow.</p>
           <div id="model-selector" style="display:none;margin:.4rem 0 .6rem;"></div>
           <div id="soakperf-charts" style="display:none"></div>
           <div id="model-comparison" style="display:none;margin-top:.7rem;"></div>
@@ -715,7 +721,7 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=47"></script>
+<script src="/static/app.js?v=48"></script>
 <script src="/static/tutorial.js"></script>
 </body>
 </html>

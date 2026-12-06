@@ -125,6 +125,10 @@ def test_external_design_compares_every_uploaded_event():
         "large_001h.csv",
     ]
     assert result["model_runs"][0]["depth_summary"]["source_filename"] == "large_001h.csv"
+    balances = result["external_water_balance"]
+    assert [entry["filename"] for entry in balances] == ["small_0030m.csv", "large_001h.csv"]
+    assert balances[1]["inflow_cms"][:3] == [0.0, 0.3, 0.0]
+    assert len(balances[1]["storage_m3"]) == len(balances[1]["time_minutes"])
 
 
 def test_external_clogging_preserves_controlling_event_provenance():

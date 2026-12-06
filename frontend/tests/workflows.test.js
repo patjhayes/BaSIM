@@ -224,6 +224,64 @@ describe("primary clogging", () => {
 });
 
 describe("initial conditions and results", () => {
+  it("uses the highlighted event's timing and separate, aligned axes", async () => {
+    app.close();
+    const balance = {
+      time_minutes: [0, 10, 20, 30, 40], storage_m3: [0, 2, 4, 3, 0],
+      inflow_cms: [0.1, 0.2, 0, 0], infiltration_cms: [0.01, 0.02, 0.03, 0.01],
+      structure_outflow_cms: [0, 0.01, 0.02, 0],
+    };
+    app = await createApp({ designResult: {
+      ...designResult,
+      basin_geometry: { ...designResult.basin_geometry, invert_m_ahd: 11.95 },
+      basin_routing_depths: { 60: { 3: [0.1, 0.9, 0.4, 0], 4: [0, 0.8, 0] } },
+      basin_routing_mound: { 60: { 3: [0, 0.3, 0.2, 0], 4: [0, 0.2, 0] } },
+      basin_routing_infil: { 60: { 3: [1, 45, 4, 0], 4: [0, 1, 0] } },
+      basin_routing_cum_infil: { 60: { 3: [1, 2, 3, 4], 4: [0, 1, 2] } },
+      basin_routing_balance: { 60: { 3: balance, 4: designResult.basin_routing_balance[60][4] } },
+    } });
+    user = userEvent.setup({ document: app.document });
+    setValue("inp-kh", 2);
+    await run();
+    const chart = id => app.window.__charts.filter(item => item.canvas.canvas.id === id).at(-1).config;
+    const depth = chart("dashboard-chart");
+    expect(depth.data.datasets.find(dataset => dataset.label === "Pattern 3").data.map(point => point.x))
+      .toEqual([10, 20, 30, 40]);
+    expect(depth.options.scales.elevation.ticks.callback(0.6)).toBe("12.55");
+    const secondary = chart("dashboard-secondary-chart");
+    expect(secondary.data.datasets.map(dataset => dataset.yAxisID)).toEqual(["y", "rate", "y1"]);
+    const water = chart("dashboard-balance-chart");
+    expect(water.options.plugins.title.text).toContain("pattern 3");
+    expect(water.data.datasets[0].data.map(point => point.x)).toEqual([0, 10, 20, 30, 40]);
+    expect(water.data.datasets[0].stepped).toBe("before");
+    expect(water.data.datasets[2].data[1].y).toBe(0.01);
+    expect(water.data.datasets[3].data.at(-1)).toEqual({ x: 40, y: 0 });
+  });
+
+  it("selects the matching uploaded hydrograph for the water balance", async () => {
+    app.close();
+    const balance = designResult.basin_routing_balance[60][4];
+    app = await createApp({ designResult: {
+      ...designResult, basin_routing_times: {},
+      model_runs: [{ ...designResult.model_runs[0], depth_summary: {
+        ...designResult.model_runs[0].depth_summary, critical_pattern_rank: 2, source_filename: "second.csv",
+      } }],
+      external_water_balance: [
+        { filename: "first.csv", ...balance },
+        { filename: "second.csv", ...balance, inflow_cms: [0, 0.5, 0] },
+      ],
+    } });
+    user = userEvent.setup({ document: app.document });
+    setValue("inp-kh", 2);
+    await run();
+    const chart = () => app.window.__charts.filter(item => item.canvas.canvas.id === "dashboard-balance-chart").at(-1).config;
+    expect(el("dashboard-duration-select").value).toBe("1");
+    expect(chart().options.plugins.title.text).toContain("second.csv");
+    expect(chart().data.datasets[0].data[1].y).toBe(0.5);
+    await user.selectOptions(el("dashboard-duration-select"), "0");
+    expect(chart().options.plugins.title.text).toContain("first.csv");
+  });
+
   it("initially displays the critical-depth duration and permits other selections", async () => {
     app.close();
     const times = { 10: [0, 10, 20], 60: [0, 30, 60], 120: [0, 60, 120] };

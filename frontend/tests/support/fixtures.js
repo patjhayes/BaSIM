@@ -62,6 +62,11 @@ export const designResult = {
   basin_routing_mound: { 60: { 4: [0, 0.2, 0.1] } },
   basin_routing_infil: { 60: { 4: [0, 0.1, 0.05] } },
   basin_routing_cum_infil: { 60: { 4: [0, 20, 42] } },
+  basin_routing_balance: { 60: { 4: {
+    time_minutes: [0, 30, 60, 90], storage_m3: [0, 0, 42, 0],
+    inflow_cms: [0, 0.035, 0], infiltration_cms: [0, 0.01167, 0.02333],
+    structure_outflow_cms: [0, 0, 0],
+  } } },
   hyetographs: [], hydrographs: [], design_rainfalls_used: [],
   temporal_patterns_used: [], warnings: [], climate_scenario_label: "Historical",
   climate_epoch: null,

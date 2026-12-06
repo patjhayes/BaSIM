@@ -8,13 +8,14 @@ from scipy.special import erf
 from src.api.schemas import CloggingAnalysisRequest, DesignAnalysisRequest
 from src.soakhydro.application.clogging import run_clogging_analysis
 from src.soakhydro.application.common import summarise_timeseries
+from src.soakhydro.application.design import _water_balance_series
 from src.soakhydro.application.design import run_design_analysis
 from src.soakhydro.hydraulics.basin_geometry import StageStorageGeometry, StageStoragePoint
 from src.soakhydro.hydraulics.gah_3d_engine import GAH3D_Basin
 from src.soakhydro.hydraulics import routing
 from src.soakhydro.hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
 from src.soakhydro.models.common import AEP
-from src.soakhydro.models.results import HydrographResult
+from src.soakhydro.models.results import HydrographResult, SoakwellTimeSeries
 
 
 def hydrograph(flows=(0.0, 0.03, 0.03, 0.0)):
@@ -41,6 +42,39 @@ def inputs():
 
 def test_zero_initial_depth_is_identical():
     assert route_through_basin(**inputs()) == route_through_basin(**inputs(), initial_depth_m=0)
+
+
+@pytest.mark.parametrize(("initial_depth", "design_gwl"), [(0.0, 7.0), (0.4, 7.0), (0.0, 10.4)])
+def test_water_balance_chart_series_aligns_intervals_and_preserves_volume(initial_depth, design_gwl):
+    args = inputs()
+    args["design_gwl_m_ahd"] = design_gwl
+    args["hydraulic_structures"] = [
+        {"type": "weir", "weir_crest_level_m_ahd": 10.1,
+         "weir_length_m": 0.05, "weir_lining": "concrete"},
+    ]
+    result = route_through_basin(**args, initial_depth_m=initial_depth)
+    balance = _water_balance_series(args["hydrograph"], result)
+    times, storage = balance["time_minutes"], balance["storage_m3"]
+    assert times[0] == 0
+    assert storage[0] == pytest.approx(result.initial_storage_m3)
+    assert len(times) == len(storage) == len(balance["inflow_cms"]) + 1
+    assert len(balance["infiltration_cms"]) == len(balance["structure_outflow_cms"]) == len(times) - 1
+    assert sum(balance["structure_outflow_cms"]) > 0
+    for i, dt in enumerate(np.diff(times) * 60):
+        assert storage[i + 1] - storage[i] == pytest.approx(
+            dt * (balance["inflow_cms"][i] - balance["infiltration_cms"][i]
+                  - balance["structure_outflow_cms"][i]), abs=3e-6)
+    assert storage[-1] == pytest.approx(result.storage_volume_m3[-1])
+
+
+def test_water_balance_preserves_sub_millionth_minute_intervals():
+    h = hydrograph(flows=(0.0, 0.0))
+    h.timestep_minutes = 0.0000001
+    series = SoakwellTimeSeries(
+        timestep_minutes=h.timestep_minutes, storage_volume_m3=[0.0, 0.0],
+        cumulative_infiltration_m3=[0.0, 0.0], structure_outflow_m3=[0.0, 0.0],
+    )
+    assert _water_balance_series(h, series)["time_minutes"] == [0.0, 0.0000001, 0.0000002]
 
 
 def test_alpha_does_not_change_groundwater_connected_routing():

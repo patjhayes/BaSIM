@@ -444,16 +444,20 @@ function _drawStagePreview(ctx, w, h, curves) {
       return;
     }
     const gwl = _s2num("inp-design-gwl", 7);
-    const base = _s2num("inp-base-aquifer-lvl", 0);
     const pond = g.invert + _sec2dPeakDepth;
     const mound = gwl + _sec2dPeakMound;
-    const yMin = Math.min(base, gwl, g.invert) - 0.2;
-    const yMax = Math.max(g.crest, _sec2dDesignMode ? g.crest : pond, mound) + 0.3;
+    const span = Math.max(g.crest - Math.min(gwl, g.invert), 0.5);
+    const yMin = Math.min(gwl, g.invert) - span * 0.12;
+    const yMax = Math.max(g.crest, gwl, _sec2dDesignMode ? g.crest : pond,
+      _sec2dDesignMode ? gwl : mound) + span * 0.12;
     const halfWidth = Math.max(Math.sqrt(g.completed[g.completed.length - 1].area_m2 * g.ratio) / 2, 1);
-    const T = _makeTransform(w, h, -halfWidth * 1.4, halfWidth * 1.4, yMin, yMax,
-      { l: 15, r: 110, t: 28, b: 18 });
+    const left = 12, right = Math.max(left + 45, w - 130), top = 36, bottom = h - 36;
+    const T = {
+      x: x => left + (x + halfWidth * 1.4) / (halfWidth * 2.8) * (right - left),
+      y: y => bottom - (y - yMin) / (yMax - yMin) * (bottom - top),
+    };
     ctx.fillStyle = SEC_EARTH;
-    ctx.fillRect(0, T.y(g.crest), w, h - T.y(g.crest));
+    ctx.fillRect(left, T.y(g.crest), right - left, bottom - T.y(g.crest));
     ctx.fillStyle = SEC_SKY;
     ctx.beginPath();
     g.completed.forEach((row, i) => {
@@ -464,19 +468,59 @@ function _drawStagePreview(ctx, w, h, curves) {
     [...g.completed].reverse().forEach(row =>
       ctx.lineTo(T.x(Math.sqrt(row.area_m2 * g.ratio) / 2), T.y(row.elevation_m_ahd)));
     ctx.closePath(); ctx.fill(); ctx.strokeStyle = SEC_INK; ctx.stroke();
-    const line = (z, color, label) => {
+    if (!_sec2dDesignMode && _sec2dPeakMound > 0) {
+      ctx.beginPath();
+      ctx.moveTo(T.x(-halfWidth * 1.3), T.y(gwl));
+      ctx.quadraticCurveTo(T.x(0), T.y(gwl + 2 * _sec2dPeakMound),
+        T.x(halfWidth * 1.3), T.y(gwl));
+      ctx.closePath(); ctx.fillStyle = SEC_MOUND; ctx.fill();
+    }
+    if (!_sec2dDesignMode && _sec2dPeakDepth > 0) {
+      const waterZ = Math.min(pond, g.crest);
+      const below = g.completed.filter(row => row.elevation_m_ahd < waterZ);
+      const upper = g.completed.find(row => row.elevation_m_ahd >= waterZ);
+      const lower = below[below.length - 1] || g.completed[0];
+      const area = upper && upper !== lower
+        ? lower.area_m2 + (upper.area_m2 - lower.area_m2) *
+          (waterZ - lower.elevation_m_ahd) / (upper.elevation_m_ahd - lower.elevation_m_ahd)
+        : lower.area_m2;
+      const waterRows = [...below, { elevation_m_ahd: waterZ, area_m2: area }];
+      if (pond > g.crest) waterRows.push({ elevation_m_ahd: pond, area_m2: area });
+      ctx.beginPath();
+      waterRows.forEach((row, i) => {
+        const x = T.x(-Math.sqrt(row.area_m2 * g.ratio) / 2);
+        if (i === 0) ctx.moveTo(x, T.y(row.elevation_m_ahd));
+        else ctx.lineTo(x, T.y(row.elevation_m_ahd));
+      });
+      [...waterRows].reverse().forEach(row =>
+        ctx.lineTo(T.x(Math.sqrt(row.area_m2 * g.ratio) / 2), T.y(row.elevation_m_ahd)));
+      ctx.closePath(); ctx.fillStyle = SEC_WATER; ctx.fill();
+    }
+    const levels = [
+      { z: g.crest, color: SEC_SURFACE, label: "Crest" },
+      { z: g.effectiveFloor, color: "#92400e", label: "Zeff" },
+      { z: gwl, color: SEC_GWL, label: "Design GWL" },
+    ];
+    if (!_sec2dDesignMode) {
+      levels.push({ z: pond, color: "#0891b2", label: "Peak pond" },
+        { z: mound, color: "#7c3aed", label: "Peak mound" });
+    }
+    levels.sort((a, b) => T.y(a.z) - T.y(b.z));
+    const positions = levels.map((level, i) =>
+      Math.max(T.y(level.z), top + i * 14));
+    for (let i = positions.length - 1; i >= 0; i--) {
+      positions[i] = Math.min(positions[i], bottom - (positions.length - 1 - i) * 14);
+    }
+    levels.forEach(({ z, color, label }, i) => {
       ctx.strokeStyle = color; ctx.setLineDash([4, 3]); ctx.beginPath();
       ctx.moveTo(T.x(-halfWidth * 1.25), T.y(z)); ctx.lineTo(T.x(halfWidth * 1.25), T.y(z)); ctx.stroke();
-      ctx.setLineDash([]); ctx.fillStyle = color; ctx.font = "10px sans-serif";
-      ctx.fillText(`${label} ${z.toFixed(2)}`, w - 105, T.y(z) - 2);
-    };
-    line(g.crest, SEC_SURFACE, "Crest");
-    line(g.effectiveFloor, "#92400e", "Zeff");
-    line(gwl, SEC_GWL, "Design GWL");
-    if (!_sec2dDesignMode) {
-      line(pond, "#0891b2", "Peak pond");
-      line(mound, "#7c3aed", "Peak mound");
-    }
+      ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(right, T.y(z));
+      ctx.lineTo(right + 5, positions[i]); ctx.stroke();
+      ctx.fillStyle = color; ctx.font = "10px sans-serif";
+      ctx.fillText(`${label} ${z.toFixed(2)}`, right + 7, positions[i] + 3);
+    });
+    ctx.fillStyle = SEC_MUTED; ctx.font = "10px sans-serif";
+    ctx.fillText("Vertical exaggeration; peak levels may occur at different times.", 12, h - 12);
 }
 
 function _drawDemHeatmap() {

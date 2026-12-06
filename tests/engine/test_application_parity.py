@@ -54,6 +54,10 @@ def _assert_baseline_with_dry_tail_correction(actual, expected, path="", last=Fa
 def test_design_result_matches_basim_baseline() -> None:
     actual = run_design_analysis(_fixture("design_request.json"))
 
+    balance = actual.pop("basin_routing_balance")
+    assert set(balance) == set(actual["basin_routing_depths"])
+    for duration, events in balance.items():
+        assert set(events) == set(actual["basin_routing_depths"][duration])
     _assert_baseline_with_dry_tail_correction(_json_normalize(actual), _fixture("design_result.json"))
 
 
