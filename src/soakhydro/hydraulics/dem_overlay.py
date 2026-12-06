@@ -8,6 +8,7 @@ from pathlib import PurePath
 from typing import Optional
 
 import numpy as np
+from pyproj import Geod
 from rasterio.crs import CRS
 from rasterio.io import MemoryFile
 from rasterio.transform import Affine, from_bounds
@@ -68,12 +69,14 @@ def _metric_resolution(transform_affine: Affine, width: int, height: int, crs: C
     center_x, center_y = transform_affine * (width / 2, height / 2)
     sample_x, sample_y = transform_affine * (width / 2 + 1, height / 2)
     across_x, across_y = transform_affine * (width / 2, height / 2 + 1)
-    xs, ys = transform(
-        crs, CRS.from_epsg(7850),
+    lons, lats = transform(
+        crs, CRS.from_epsg(4326),
         [center_x, sample_x, across_x], [center_y, sample_y, across_y],
     )
-    return float(max(math.hypot(xs[1] - xs[0], ys[1] - ys[0]),
-                     math.hypot(xs[2] - xs[0], ys[2] - ys[0])))
+    geod = Geod(ellps="WGS84")
+    _, _, along = geod.inv(lons[0], lats[0], lons[1], lats[1])
+    _, _, across = geod.inv(lons[0], lats[0], lons[2], lats[2])
+    return float(max(along, across))
 
 
 def render_dem_overlay(

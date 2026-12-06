@@ -359,13 +359,17 @@ def extract_dem(
     flooded = _connected(grid, valid, seed, base_z)
     row, col = np.nonzero(flooded)
     if len(row) < 3:
-        raise DemSelectionError("At least three flooded cells are required at the pseudo-base slice for PCA.",
+        raise DemSelectionError("At least three flooded cells are required at the pseudo-base slice for PCA. "
+                                "Increase the pseudo-base depth slider, choose another seed or crest, "
+                                "or use a higher-resolution DEM; review the resulting basin footprint.",
                                 preview, min_z, spill)
     coordinates = np.column_stack((x0 + a * (col + 0.5) + b * (row + 0.5),
                                    y0 + d * (col + 0.5) + e * (row + 0.5)))
     eigenvalues, eigenvectors = np.linalg.eigh(np.cov(coordinates, rowvar=False, bias=True))
     if eigenvalues[0] <= eigenvalues[1] * 1e-12:
-        raise DemSelectionError("Pseudo-base flooded cells must span two dimensions for PCA.",
+        raise DemSelectionError("Pseudo-base flooded cells must span two dimensions for PCA. "
+                                "Increase the pseudo-base depth slider, choose another seed or crest, "
+                                "or use a higher-resolution DEM; review the resulting basin footprint.",
                                 preview, min_z, spill)
     ratio = float(np.sqrt(eigenvalues[1] / eigenvalues[0]))
     area = len(row) * cell_area

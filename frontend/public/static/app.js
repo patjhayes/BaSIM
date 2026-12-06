@@ -484,6 +484,7 @@
         if (!/\.(tif|tiff|asc)$/i.test(file.name)) throw new Error("Choose a .tif, .tiff, or .asc file.");
         if (file.size > 5 * 1024 * 1024) throw new Error("DEM exceeds the 5 MB limit.");
         const gridConfig = selectedDemGrid();
+        addDemMapOverlay(file, gridConfig);
         const crest = document.getElementById("dem-crest").value.trim();
         const form = new FormData();
         form.append("file", file);
@@ -516,7 +517,6 @@
           `Grid: ${grid.name} | Datum: ${grid.datum} | Scale factor: ${grid.scale_factor ?? "not specified"}. ${(grid.warnings || []).join(" ")}`;
         showDemWarnings(payload.warnings || []);
         updateDemControls(payload);
-        addDemMapOverlay(file, gridConfig);
         const summary = document.getElementById("dem-summary");
         summary.textContent =
           `Zmin ${payload.z_min.toFixed(2)} m AHD | Crest ${payload.z_crest.toFixed(2)} m AHD | ` +

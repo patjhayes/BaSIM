@@ -29,6 +29,7 @@ def test_dem_endpoint_validates_and_returns_geometry():
         )
         assert too_small.status_code == 422
         assert too_small.json()["detail"]["preview"]["rows"] == 3
+        assert "Increase the pseudo-base depth slider" in too_small.json()["detail"]["message"]
         response = client.post(
             "/api/basin/extract-dem", files={"file": ("basin.asc", content)},
             data={"epsg": "7850", "crest_elevation_m_ahd": "4", "base_slice_pct": "50"},

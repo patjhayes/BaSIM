@@ -46,6 +46,21 @@ def test_dem_overlay_endpoint_returns_bounded_png_and_geographic_bounds():
     assert result["vertical_datum"].startswith("as supplied by DEM")
 
 
+def test_overlay_resolution_uses_local_ground_distance_outside_wa():
+    with MemoryFile() as memory:
+        with memory.open(driver="GTiff", width=3, height=3, count=1, dtype="float32",
+                         crs="EPSG:28356", transform=from_origin(304743, 6238221.5, 1, 1)) as raster:
+            raster.write(np.arange(9, dtype="float32").reshape(3, 3), 1)
+        content = memory.read()
+    with TestClient(_app()) as client:
+        response = client.post("/api/spatial/dem-overlay", files={"file": ("dem.tif", content)})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["resolution_m"] == pytest.approx(1, rel=0.001)
+    assert 150 < result["bounds_wgs84"][0][1] < 151
+    assert -34 < result["bounds_wgs84"][0][0] < -33
+
+
 def test_profile_sampling_api_is_available():
     paths = {route.path for route in main_app.routes}
     assert "/api/spatial/dem-overlay" in paths

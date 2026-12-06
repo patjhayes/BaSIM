@@ -309,6 +309,36 @@ test("DEM upload shows real canvas overlays, live slider values and non-blocking
   expect(errors).toEqual([]);
 });
 
+test("DEM map remains available when the pseudo-base needs adjustment", async ({ page }) => {
+  const { errors } = await setup(page);
+  await page.route("**/api/basin/extract-dem", async route => {
+    const body = route.request().postData();
+    const base = Number(body.match(/name="base_slice_pct"\r\n\r\n([^\r]+)/)?.[1]);
+    const result = demResponse({ base });
+    if (base < 40) {
+      await route.fulfill({ status: 422, json: { detail: {
+        message: "At least three flooded cells are required. Increase the pseudo-base depth slider.",
+        preview: result.preview, z_min: result.z_min, spill_elevation_m_ahd: result.z_crest,
+      } } });
+    } else {
+      await route.fulfill({ json: result });
+    }
+  });
+  await page.getByLabel("DEM Upload").check();
+  await page.locator("#dem-file").setInputFiles({
+    name: "basin.asc", mimeType: "text/plain", buffer: Buffer.from(syntheticAscii),
+  });
+  await expect(page.locator("#dem-crs-drawer")).toHaveAttribute("open", "");
+  await page.getByRole("button", { name: "Extract / refresh DEM" }).click();
+  await expect(page.locator("#dem-status")).toContainText("Increase the pseudo-base depth slider");
+  await expect(page.locator("#map-elevation-source")).toContainText("User DEM");
+  await expect(page.locator("#dem-base-slider")).toBeEnabled();
+  await inputSlider(page, "#dem-base-slider", 40);
+  await expect(page.locator("#dem-status")).toHaveText("DEM extracted.");
+  await expect(page.locator("#dem-summary")).toContainText("Equivalent");
+  expect(errors.filter(message => !message.includes("server responded with a status of 422"))).toEqual([]);
+});
+
 test("connected clogged design submits real inputs and displays results", async ({ page }) => {
   const { calls, errors } = await setup(page);
   await page.locator("#inp-surface-lvl").fill("10");
