@@ -387,6 +387,26 @@ describe("initial conditions and results", () => {
     expect(app.alerts).toContain("Select at least one storm duration for the main design analysis.");
   });
 
+  it("submits BOM very-frequent and rare AEP selections", async () => {
+    const options = [...el("inp-aeps").options];
+    expect(options.map(option => option.textContent)).toEqual(expect.arrayContaining([
+      "12 EY", "6 EY", "4 EY", "3 EY", "2 EY", "1 EY",
+      "1 in 200 (0.5%)", "1 in 500 (0.2%)",
+      "1 in 1,000 (0.1%)", "1 in 2,000 (0.05%)",
+    ]));
+
+    await user.selectOptions(el("inp-aeps"), "99.999385579");
+    let body = await run();
+    expect(body.aep_percentages).toEqual([99.999385579]);
+    expect(body.design_aep_percent).toBe(99.999385579);
+
+    app.window.clearResults();
+    await user.selectOptions(el("inp-aeps"), "0.05");
+    body = await run();
+    expect(body.aep_percentages).toEqual([0.05]);
+    expect(body.design_aep_percent).toBe(0.05);
+  });
+
   it("runs and displays the first-flush event as the main analysis", async () => {
     app.close();
     app = await createApp({ designResult: {

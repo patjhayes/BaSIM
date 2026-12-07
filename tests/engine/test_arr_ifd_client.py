@@ -53,6 +53,34 @@ def test_parse_ifd_table_ignores_unsupported_aep_columns():
     }
 
 
+def test_parse_ifd_table_supports_very_frequent_and_rare_bom_events():
+    aeps = (
+        AEP.AEP_12_EY,
+        AEP.AEP_6_EY,
+        AEP.AEP_4_EY,
+        AEP.AEP_3_EY,
+        AEP.AEP_2_EY,
+        AEP.AEP_63_2,
+        AEP.AEP_0_5,
+        AEP.AEP_0_2,
+        AEP.AEP_0_1,
+        AEP.AEP_0_05,
+    )
+    table = {
+        "index": [60],
+        "columns": [100.0, 99.8, 98.2, 95.0, 86.5, 63.2, 0.5, 0.2, 0.1, 0.05, 99.9],
+        "data": [[1.0] * 11],
+    }
+
+    results = ARRDataHubClient._parse_ifd_table(table, durations=(60,), ae_ps=aeps)
+
+    assert {item.aep for item in results} == set(aeps)
+    assert len(results) == len(aeps)
+    assert AEP.AEP_12_EY.to_label() == "12 EY"
+    assert AEP.AEP_0_05.to_label() == "0.05%"
+    assert AEP.AEP_63_2.to_label() == "63.2%"
+
+
 def test_fetch_design_rainfalls_uses_cached_layers(tmp_path, monkeypatch):
     cache = SimpleCache(tmp_path / "cache")
     client = ARRDataHubClient(cache=cache)

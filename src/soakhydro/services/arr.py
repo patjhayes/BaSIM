@@ -44,11 +44,14 @@ class ARRDataHubClient:
 
     # Maps ARR AEP-window labels to candidate AEP values (ordered by priority)
     _WINDOW_AEP_CANDIDATES = {
-        "frequent": [63.2, 50.0, 20.0, 10.0],
+        "frequent": [
+            99.999385579, 99.752124, 98.168436, 95.021293, 86.466472,
+            63.2, 50.0, 20.0, 10.0,
+        ],
         "infrequent": [20.0, 10.0, 5.0],
         "intermediate": [10.0, 5.0, 2.0],
-        "rare": [2.0, 1.0, 5.0],
-        "very rare": [1.0, 2.0],
+        "rare": [0.5, 0.2, 0.1, 0.05, 2.0, 1.0, 5.0],
+        "very rare": [0.5, 0.2, 0.1, 0.05, 1.0, 2.0],
     }
 
     def __init__(
@@ -179,7 +182,7 @@ class ARRDataHubClient:
             raise RuntimeError("Malformed ARR Data Hub IFD table")
 
         duration_filter = {int(d) for d in durations}
-        aep_filter = {float(a.value) for a in ae_ps}
+        aep_filter = set(ae_ps)
 
         results: List[DesignRainfall] = []
         for row_idx, duration_raw in enumerate(index):
@@ -197,11 +200,11 @@ class ARRDataHubClient:
                     aep_percent = float(aep_raw)
                 except (TypeError, ValueError):
                     continue
-                if aep_filter and aep_percent not in aep_filter:
-                    continue
                 try:
-                    aep_enum = AEP.from_percent(aep_percent)
+                    aep_enum = AEP.from_percent(aep_percent, tolerance=0.05)
                 except ValueError:
+                    continue
+                if aep_filter and aep_enum not in aep_filter:
                     continue
                 if col_idx >= len(row):
                     continue
@@ -482,7 +485,7 @@ class ARRDataHubClient:
                 rank = int(entry["rank"])
                 cumulative = [float(value) for value in entry["cumulative"]]
                 metadata = entry.get("metadata", {})
-                aep_enum = AEP.from_percent(aep_value)
+                aep_enum = AEP.from_percent(aep_value, tolerance=0.05)
             except (KeyError, TypeError, ValueError) as exc:
                 LOGGER.warning("Skipping malformed ARR temporal pattern entry: %s", exc)
                 continue

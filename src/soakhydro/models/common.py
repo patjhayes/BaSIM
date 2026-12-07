@@ -8,6 +8,11 @@ from typing import Dict, List, Sequence
 class AEP(Enum):
     """Annual exceedance probabilities supported by the application."""
 
+    AEP_12_EY = 99.999385579
+    AEP_6_EY = 99.752124
+    AEP_4_EY = 98.168436
+    AEP_3_EY = 95.021293
+    AEP_2_EY = 86.466472
     AEP_63_2 = 63.2
     AEP_50 = 50.0
     AEP_20 = 20.0
@@ -15,15 +20,28 @@ class AEP(Enum):
     AEP_5 = 5.0
     AEP_2 = 2.0
     AEP_1 = 1.0
+    AEP_0_5 = 0.5
+    AEP_0_2 = 0.2
+    AEP_0_1 = 0.1
+    AEP_0_05 = 0.05
 
     @classmethod
-    def from_percent(cls, value: float) -> "AEP":
-        for member in cls:
-            if abs(member.value - value) < 1e-6:
-                return member
+    def from_percent(cls, value: float, *, tolerance: float = 1e-6) -> "AEP":
+        member = min(cls, key=lambda candidate: abs(candidate.value - value))
+        if abs(member.value - value) <= tolerance:
+            return member
         raise ValueError(f"Unsupported AEP {value}")
 
     def to_label(self) -> str:
+        ey_labels = {
+            AEP.AEP_12_EY: "12 EY",
+            AEP.AEP_6_EY: "6 EY",
+            AEP.AEP_4_EY: "4 EY",
+            AEP.AEP_3_EY: "3 EY",
+            AEP.AEP_2_EY: "2 EY",
+        }
+        if self in ey_labels:
+            return ey_labels[self]
         return f"{self.value:g}%"
 
 
