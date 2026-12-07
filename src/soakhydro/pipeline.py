@@ -103,6 +103,14 @@ def run_full_pipeline(
     _emit_setup(progress, "Fetching ARR Default IFD design rainfall depths…")
     design_rainfalls = data_repo.fetch_design_rainfalls(project)
 
+    available_aeps = {rainfall.aep for rainfall in design_rainfalls}
+    missing_aeps = [aep.to_label() for aep in project.settings.ae_ps if aep not in available_aeps]
+    if missing_aeps:
+        raise ValueError(
+            f"{', '.join(missing_aeps)}: design rainfall data are unavailable "
+            "for the requested durations. No simulation was run."
+        )
+
     if climate_scenario and climate_scenario.lower() not in ("historical", "none", ""):
         _emit_setup(progress, "Applying climate-change-adjusted rainfall depths…")
     # Apply ARR climate change factors to design rainfall depths

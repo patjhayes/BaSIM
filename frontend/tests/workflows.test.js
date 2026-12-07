@@ -387,18 +387,21 @@ describe("initial conditions and results", () => {
     expect(app.alerts).toContain("Select at least one storm duration for the main design analysis.");
   });
 
-  it("submits BOM very-frequent and rare AEP selections", async () => {
+  it("retains ARR AEP selections while excluding unsupported very-frequent events", async () => {
     const options = [...el("inp-aeps").options];
     expect(options.map(option => option.textContent)).toEqual(expect.arrayContaining([
-      "12 EY", "6 EY", "4 EY", "3 EY", "2 EY", "1 EY",
+      "1 EY (63.2%)",
       "1 in 200 (0.5%)", "1 in 500 (0.2%)",
       "1 in 1,000 (0.1%)", "1 in 2,000 (0.05%)",
     ]));
+    expect(options.map(option => option.value)).toEqual([
+      "63.2", "50", "20", "10", "5", "2", "1", "0.5", "0.2", "0.1", "0.05",
+    ]);
 
-    await user.selectOptions(el("inp-aeps"), "99.999385579");
+    await user.selectOptions(el("inp-aeps"), "63.2");
     let body = await run();
-    expect(body.aep_percentages).toEqual([99.999385579]);
-    expect(body.design_aep_percent).toBe(99.999385579);
+    expect(body.aep_percentages).toEqual([63.2]);
+    expect(body.design_aep_percent).toBe(63.2);
 
     app.window.clearResults();
     await user.selectOptions(el("inp-aeps"), "0.05");

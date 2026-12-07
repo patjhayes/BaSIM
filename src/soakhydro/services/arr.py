@@ -44,10 +44,7 @@ class ARRDataHubClient:
 
     # Maps ARR AEP-window labels to candidate AEP values (ordered by priority)
     _WINDOW_AEP_CANDIDATES = {
-        "frequent": [
-            99.999385579, 99.752124, 98.168436, 95.021293, 86.466472,
-            63.2, 50.0, 20.0, 10.0,
-        ],
+        "frequent": [63.2, 50.0, 20.0, 10.0],
         "infrequent": [20.0, 10.0, 5.0],
         "intermediate": [10.0, 5.0, 2.0],
         "rare": [0.5, 0.2, 0.1, 0.05, 2.0, 1.0, 5.0],

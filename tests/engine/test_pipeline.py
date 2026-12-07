@@ -7,6 +7,8 @@ that field, breaking `soaksim run-sample`.
 
 from __future__ import annotations
 
+import pytest
+
 from soakhydro.models.common import AEP
 from soakhydro.pipeline import create_sample_project, run_full_pipeline, DataRepository
 
@@ -45,3 +47,12 @@ def test_run_full_pipeline_with_sample_data():
         assert res.peak_discharge_cms >= 0.0
         assert res.runoff_volume_m3 >= 0.0
         assert len(res.discharge_cms) > 0
+
+
+def test_missing_requested_rainfall_is_reported_instead_of_empty_results():
+    project = create_sample_project()
+    project.settings.ae_ps = (AEP.AEP_0_2,)
+    project.settings.durations_minutes = (60,)
+
+    with pytest.raises(ValueError, match="0.2%.*design rainfall"):
+        run_full_pipeline(project, data_repo=DataRepository(use_live_data=False))

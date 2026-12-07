@@ -281,12 +281,12 @@ $$Q_n = \frac{A}{360}\sum_i h_i\,I_{n-i}$$
 <p>CSV files require selected time and flow columns plus explicit units. TS1 files read declared time and flow units. Times must start at zero, be strictly increasing, and use an even timestep. Flows must be finite and non-negative. Uploaded mode bypasses ARR rainfall generation.</p>
 
 <h3>5.1 Annual Exceedance Probability (AEP)</h3>
-<div class="param"><strong>Input:</strong> <code>aep_percentages</code> (select one AEP, very-frequent EY, or rare ARI event).</div>
+<div class="param"><strong>Input:</strong> <code>aep_percentages</code> (select one AEP or rare ARI event).</div>
 <p>The AEP is the probability of a given rainfall depth being exceeded in any one year. Select the event you want to analyse. The <strong>design AEP</strong> defaults to the rarest (smallest percentage) selected &mdash; this is the event the basin is sized to contain.</p>
-<p>Very-frequent selections use Bureau of Meteorology exceedances-per-year (EY) terminology: 12, 6, 4, 3, 2 and 1 EY. Rare selections are 1-in-200, 1-in-500, 1-in-1,000 and 1-in-2,000 annual recurrence intervals.</p>
+<p>Selections include 1 EY (approximately 63.2% AEP) and rare events of 1-in-200, 1-in-500, 1-in-1,000 and 1-in-2,000 annual recurrence intervals. Event availability depends on the data returned by the ARR Data Hub; the bundled offline data contains only the standard AEPs.</p>
 <table>
   <tr><th>AEP</th><th>ARI (approx.)</th><th>Common use</th></tr>
-  <tr><td>1 EY</td><td>About 1.6 years</td><td>Very frequent event</td></tr>
+  <tr><td>1 EY</td><td>About 1.6 years</td><td>Frequent event</td></tr>
   <tr><td>10%</td><td>10 year</td><td>Typical minor-street drainage</td></tr>
   <tr><td>5%</td><td>20 year</td><td>Common basin design event</td></tr>
   <tr><td>1%</td><td>100 year</td><td>Major / floor-level check</td></tr>
