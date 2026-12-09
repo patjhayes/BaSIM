@@ -2099,6 +2099,38 @@ function elevationScale(data) {
     }};
 }
 
+const MINUTES_PER_DAY = 1440;
+
+function isDayBoundary(value) {
+    const minutes = Number(value);
+    return Number.isFinite(minutes) &&
+        Math.abs(minutes / MINUTES_PER_DAY - Math.round(minutes / MINUTES_PER_DAY)) < 1e-8;
+}
+
+function addDayTicks(scale) {
+    if (!Number.isFinite(scale.min) || !Number.isFinite(scale.max)) return;
+    const firstDay = Math.max(1, Math.ceil(scale.min / MINUTES_PER_DAY));
+    const lastDay = Math.floor(scale.max / MINUTES_PER_DAY);
+    const ticks = scale.ticks || [];
+    const values = new Set(ticks.map(tick => tick.value));
+    for (let day = firstDay; day <= lastDay; day++) {
+        const value = day * MINUTES_PER_DAY;
+        if (!values.has(value)) ticks.push({ value });
+    }
+    scale.ticks = ticks.sort((a, b) => a.value - b.value);
+}
+
+function dayTickOptions() {
+    return {
+        afterBuildTicks: addDayTicks,
+        ticks: {
+            callback: value => isDayBoundary(value)
+                ? `Day ${Math.round(Number(value) / MINUTES_PER_DAY)}`
+                : value,
+        },
+    };
+}
+
 function waterBalanceChartConfig(series, title) {
     const times = series?.time_minutes;
     const storage = series?.storage_m3;
@@ -2128,7 +2160,7 @@ function waterBalanceChartConfig(series, title) {
             responsive: true, maintainAspectRatio: false,
             plugins: { title: { display: true, text: title }, legend: { position: "bottom" } },
             scales: {
-                x: { type: "linear", title: { display: true, text: "Time (minutes)" } },
+                x: { type: "linear", ...dayTickOptions(), title: { display: true, text: "Time (minutes)" } },
                 y: { min: 0, title: { display: true, text: "Flow rate (m³/s)" } },
                 volume: { min: 0, position: "right", title: { display: true, text: "Stored volume (m³)" },
                     grid: { drawOnChartArea: false } },
@@ -2311,7 +2343,7 @@ function renderResultsDashboard() {
                 }
             },
             scales: {
-                x: { type: 'linear', title: { display: true, text: "Time (minutes)" } },
+                x: { type: 'linear', ...dayTickOptions(), title: { display: true, text: "Time (minutes)" } },
                 y: { title: { display: true, text: "Water Depth (m)" }, min: 0 },
                 ...elevation
             }
@@ -2375,7 +2407,7 @@ function renderResultsDashboard() {
                     legend: { display: true, position: 'bottom' }
                 },
                 scales: {
-                    x: { type: 'linear', title: { display: true, text: "Time (minutes)" } },
+                    x: { type: 'linear', ...dayTickOptions(), title: { display: true, text: "Time (minutes)" } },
                     y: {
                         type: 'linear',
                         display: true,
@@ -2741,21 +2773,15 @@ function renderCloggingYearDashboard(yearIdx) {
     const tsDrawdown = yr.timeseries_drawdown; // drawdown-critical event timeseries
     if (!tsDepth || !tsDrawdown) return;
 
-    // Convert minutes → hours for readable x-axis labels.
-    const toHours = function (mins) {
-        return mins.map(function (m) { return (m / 60.0).toFixed(2); });
-    };
-
     // ── Ponded depth chart (depth-critical event) ──────────────────────
     const stageCanvas = document.getElementById("clog-chart-stage");
     if (clogYearDepthChartInstance) clogYearDepthChartInstance.destroy();
     clogYearDepthChartInstance = new Chart(stageCanvas.getContext("2d"), {
         type: 'line',
         data: {
-            labels: toHours(tsDepth.time_minutes),
             datasets: [{
                 label: 'Ponded depth (m)',
-                data: tsDepth.depth_m,
+                data: tsDepth.time_minutes.map((time, index) => ({ x: time, y: tsDepth.depth_m[index] })),
                 borderColor: '#2563eb',
                 backgroundColor: 'rgba(37, 99, 235, 0.18)',
                 borderWidth: 2,
@@ -2772,7 +2798,7 @@ function renderCloggingYearDashboard(yearIdx) {
                 legend: { display: false }
             },
             scales: {
-                x: { title: { display: true, text: "Time (hours)" } },
+                x: { type: "linear", ...dayTickOptions(), title: { display: true, text: "Time (minutes)" } },
                 y: { title: { display: true, text: "Depth (m)" }, min: 0 }
             }
         }
@@ -2784,10 +2810,9 @@ function renderCloggingYearDashboard(yearIdx) {
     clogYearDrawdownChartInstance = new Chart(ddCanvas.getContext("2d"), {
         type: 'line',
         data: {
-            labels: toHours(tsDrawdown.time_minutes),
             datasets: [{
                 label: 'Ponded depth — drawdown (m)',
-                data: tsDrawdown.depth_m,
+                data: tsDrawdown.time_minutes.map((time, index) => ({ x: time, y: tsDrawdown.depth_m[index] })),
                 borderColor: '#d97706',
                 backgroundColor: 'rgba(217, 119, 6, 0.18)',
                 borderWidth: 2,
@@ -2804,7 +2829,7 @@ function renderCloggingYearDashboard(yearIdx) {
                 legend: { display: false }
             },
             scales: {
-                x: { title: { display: true, text: "Time (hours)" } },
+                x: { type: "linear", ...dayTickOptions(), title: { display: true, text: "Time (minutes)" } },
                 y: { title: { display: true, text: "Depth (m)" }, min: 0 }
             }
         }
@@ -2899,7 +2924,7 @@ function _pondedDepthImage(data, dur, title, fallbackSeries) {
                 },
             },
             scales: {
-                x: { type: "linear", title: { display: true, text: "Time (minutes)" } },
+                x: { type: "linear", ...dayTickOptions(), title: { display: true, text: "Time (minutes)" } },
                 y: { title: { display: true, text: "Water Depth (m)" }, min: 0 },
                 ...elevationScale(data),
             },
@@ -3466,6 +3491,7 @@ function renderTimeSeriesCharts(containerId, items, yLabel, valuesFn, dtFn, char
         scales: {
           x: {
             type: "linear",
+            ...dayTickOptions(),
             title: { display: true, text: "Time (min)" },
           },
           y: {
@@ -3557,7 +3583,7 @@ function renderCumulativeVolumeCharts(hydrographs) {
             filter: (item) => item.text.includes("(median)") } },
         },
         scales: {
-          x: { type: "linear", title: { display: true, text: "Time (min)" } },
+          x: { type: "linear", ...dayTickOptions(), title: { display: true, text: "Time (min)" } },
           y: { title: { display: true, text: "Cumulative Volume (m³)" }, beginAtZero: true },
         },
       },
@@ -3596,7 +3622,7 @@ function renderCumulativeVolumeCharts(hydrographs) {
         interaction: { mode: "index", intersect: false },
         plugins: { legend: { position: "bottom", labels: { font: { size: 11 } } } },
         scales: {
-          x: { type: "linear", title: { display: true, text: "Time (min)" } },
+          x: { type: "linear", ...dayTickOptions(), title: { display: true, text: "Time (min)" } },
           y: { title: { display: true, text: "Cumulative Volume (m³)" }, beginAtZero: true },
         },
       },
@@ -3784,6 +3810,7 @@ function renderSoakwellPerformanceChart(ts, design, structureType = "soakwell", 
           min: 0.1,
           ticks: {
             callback: function(val) {
+              if (isDayBoundary(val) && val >= MINUTES_PER_DAY) return "Day " + Math.round(val / MINUTES_PER_DAY);
               if (val < 1) return "0";
               if (val < 60) return Math.round(val) + " min";
               if (val < 1440) {
@@ -3809,10 +3836,9 @@ function renderSoakwellPerformanceChart(ts, design, structureType = "soakwell", 
               const m = h * 60;
               if (m <= maxMin) ticks.push({ value: m });
             }
-            // Days
-            for (const d of [1, 2, 3, 5, 7, 14]) {
-              const m = d * 1440;
-              if (m <= maxMin) ticks.push({ value: m });
+            // Add a tick at every elapsed day boundary.
+            for (let day = 1; day * MINUTES_PER_DAY <= maxMin; day++) {
+              ticks.push({ value: day * MINUTES_PER_DAY });
             }
             axis.ticks = ticks;
           },

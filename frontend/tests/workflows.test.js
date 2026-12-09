@@ -248,6 +248,12 @@ describe("initial conditions and results", () => {
     expect(depth.data.datasets.find(dataset => dataset.label === "Pattern 3").data.map(point => point.x))
       .toEqual([10, 20, 30, 40]);
     expect(depth.options.scales.elevation.ticks.callback(0.6)).toBe("12.55");
+    const dayScale = depth.options.scales.x;
+    const dayTicks = { min: 0, max: 3000, ticks: [{ value: 0 }, { value: 1000 }, { value: 2000 }, { value: 3000 }] };
+    dayScale.afterBuildTicks(dayTicks);
+    expect(dayTicks.ticks.map(tick => tick.value)).toContain(1440);
+    expect(dayTicks.ticks.map(tick => tick.value)).toContain(2880);
+    expect(dayScale.ticks.callback(1440)).toBe("Day 1");
     const secondary = chart("dashboard-secondary-chart");
     expect(secondary.data.datasets.map(dataset => dataset.yAxisID)).toEqual(["y", "rate", "y1"]);
     const water = chart("dashboard-balance-chart");
