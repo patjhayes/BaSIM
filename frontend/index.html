@@ -420,6 +420,93 @@
 
     <!-- Hydraulic Outflow Structures -->
     <div class="card">
+      <h3>⬆️ Upstream Hydraulic Structure</h3>
+      <p style="font-size:.75rem;color:var(--muted);margin-bottom:.6rem">
+        Optional coupled upstream pit, connecting pipe and parabolic road-verge overflow.
+        Both routes discharge to the basin; basin tailwater dynamically affects the pipe.
+      </p>
+      <div class="toggle-row">
+        <input type="checkbox" id="inp-upstream-enabled" onchange="toggleUpstreamUI()" />
+        <label for="inp-upstream-enabled">Enable upstream hydraulic structure</label>
+      </div>
+      <div id="upstream-config" style="display:none">
+        <details open>
+          <summary><strong>Pit / sag</strong></summary>
+          <div class="row">
+            <div class="field"><label>Pit invert (m AHD)</label><input type="number" id="inp-upstream-pit-invert" step="0.01" value="10.00" /></div>
+            <div class="field"><label>Grate level (m AHD)</label><input type="number" id="inp-upstream-grate-level" step="0.01" value="10.50" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Connecting inlets</label><input type="number" id="inp-upstream-inlet-count" min="1" step="1" value="1" /></div>
+            <div class="field"><label>Grate type</label><select id="inp-upstream-grate-type">
+              <option value="grated">Grated</option><option value="combination">Combination</option>
+              <option value="side_entry">Side entry</option><option value="kerb_inlet">Kerb inlet</option>
+              <option value="custom">Custom</option>
+            </select></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Sag area (m²)</label><input type="number" id="inp-upstream-sag-area" min="0" step="1" value="10" /></div>
+            <div class="field"><label>Pit storage</label><select id="inp-upstream-storage-mode">
+              <option value="dynamic">Dynamic sag storage</option><option value="quasi_steady">Quasi-steady (zero storage)</option>
+            </select></div>
+          </div>
+          <div class="field"><label>Override junction K<sub>u</sub> (optional)</label><input type="number" id="inp-upstream-ku" min="0" step="0.05" placeholder="Auto" /></div>
+        </details>
+        <details open>
+          <summary><strong>Connecting pipe</strong></summary>
+          <div class="row">
+            <div class="field"><label>Diameter (mm)</label><input type="number" id="inp-upstream-pipe-diameter" min="100" step="25" value="450" /></div>
+            <div class="field"><label>Length (m)</label><input type="number" id="inp-upstream-pipe-length" min="1" step="1" value="15" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Upstream invert (m AHD)</label><input type="number" id="inp-upstream-pipe-up-invert" step="0.01" value="10.00" /></div>
+            <div class="field"><label>Downstream invert (m AHD)</label><input type="number" id="inp-upstream-pipe-down-invert" step="0.01" value="9.85" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Roughness model</label><select id="inp-upstream-roughness-model">
+              <option value="manning">Manning n</option><option value="colebrook_white">Colebrook-White k<sub>s</sub></option>
+            </select></div>
+            <div class="field"><label>Manning n</label><input type="number" id="inp-upstream-manning-n" min="0.001" step="0.001" value="0.013" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Colebrook k<sub>s</sub> (mm)</label><input type="number" id="inp-upstream-ks" min="0" step="0.1" value="0.6" /></div>
+            <div class="field toggle-row" style="align-self:end"><input type="checkbox" id="inp-upstream-reverse" checked /><label for="inp-upstream-reverse">Allow reverse flow</label></div>
+          </div>
+        </details>
+        <details open>
+          <summary><strong>Pipe headwall</strong></summary>
+          <div class="row">
+            <div class="field"><label>HY-8 configuration</label><select id="inp-upstream-headwall">
+              <option value="square_edge_headwall">Square edge with headwall</option>
+              <option value="grooved_end_headwall">Grooved end with headwall</option>
+              <option value="grooved_end_projecting">Grooved end projecting</option>
+              <option value="projecting_from_fill">Projecting from fill</option>
+              <option value="mitered_to_fill_slope">Mitered to fill slope</option>
+              <option value="bevelled_1_to_1">Bevelled edge (1:1)</option>
+              <option value="bevelled_1.5_to_1">Bevelled edge (1.5:1)</option>
+              <option value="wingwalls_flared_30_75">Flared wingwalls 30°–75°</option>
+              <option value="wingwalls_flared_18_33.7">Wingwalls 18°–33.7°</option>
+              <option value="wingwalls_parallel_0">Parallel wingwalls 0°</option>
+            </select></div>
+            <div class="field"><label>Override K<sub>e</sub></label><input type="number" id="inp-upstream-ke" min="0" step="0.05" placeholder="Auto" /></div>
+          </div>
+          <div class="field"><label>Override K<sub>o</sub></label><input type="number" id="inp-upstream-ko" min="0" step="0.05" placeholder="Auto" /></div>
+        </details>
+        <details open>
+          <summary><strong>Parabolic road-verge overflow</strong></summary>
+          <div class="row">
+            <div class="field"><label>Crest level (m AHD)</label><input type="number" id="inp-upstream-weir-crest" step="0.01" value="10.45" /></div>
+            <div class="field"><label>Discharge coefficient C<sub>d</sub></label><input type="number" id="inp-upstream-cd" min="0.1" step="0.05" value="1.7" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Reference top width W (m)</label><input type="number" id="inp-upstream-weir-width" min="0.1" step="1" value="20" /></div>
+            <div class="field"><label>Reference depth H<sub>ref</sub> (m)</label><input type="number" id="inp-upstream-weir-href" min="0.01" step="0.05" value="0.3" /></div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="card">
       <h3>🔧 Hydraulic Structures</h3>
       <p style="font-size:.75rem;color:var(--muted);margin-bottom:.6rem">
         Optional outflow structures that extract water from the basin surface.
@@ -585,6 +672,12 @@
                    <th>Drain Time (hrs)</th>
                    <th>Exceeds Allowable?</th>
                    <th>Spilled Vol (m³)</th>
+                   <th class="upstream-results" style="display:none">Peak Pit HGL (m AHD)</th>
+                   <th class="upstream-results" style="display:none">Max Surcharge (m)</th>
+                   <th class="upstream-results" style="display:none">Peak Pipe Q / Velocity</th>
+                   <th class="upstream-results" style="display:none">Peak Verge Q (m³/s)</th>
+                   <th class="upstream-results" style="display:none">Pipe / Verge Volume Split</th>
+                   <th class="upstream-results" style="display:none">Tailwater Submergence (min)</th>
                  </tr>
                </thead>
                <tbody>
@@ -612,6 +705,9 @@
           <p id="dashboard-elevation-note" style="display:none;font-size:.8rem;color:var(--muted)">Elevation axis unavailable: the run's invert elevation is missing.</p>
           <div id="dashboard-secondary-chart-container" style="height: 300px; width: 100%; position: relative;">
              <canvas id="dashboard-secondary-chart"></canvas>
+          </div>
+          <div id="dashboard-upstream-chart-container" style="height: 360px; width: 100%; position: relative; margin-top: 1.5rem; display:none;">
+             <canvas id="dashboard-upstream-chart" aria-label="Upstream pit HGL and pipe/weir split hydrographs" role="img"></canvas>
           </div>
           <p id="dashboard-infiltration-note" style="font-size:.8rem;color:var(--muted)">Infiltration rate is infiltrated volume per timestep divided by the equivalent base area; pit and other structure outflows are excluded. It is not soil conductivity.</p>
           <div id="dashboard-balance-chart-container" style="height: 350px; width: 100%; position: relative; margin-top: 1.5rem;">

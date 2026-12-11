@@ -583,6 +583,68 @@
       if (typeof updateSceneFromInputs === "function") updateSceneFromInputs();
     }
 
+    function toggleUpstreamUI() {
+      const enabled = document.getElementById("inp-upstream-enabled")?.checked;
+      const config = document.getElementById("upstream-config");
+      if (config) config.style.display = enabled ? "" : "none";
+      if (typeof updateSceneFromInputs === "function") updateSceneFromInputs();
+    }
+
+    function optionalNumber(id) {
+      const el = document.getElementById(id);
+      if (!el || el.value === "") return null;
+      const value = parseFloat(el.value);
+      return Number.isFinite(value) ? value : null;
+    }
+
+    function getUpstreamForRequest() {
+      const enabled = document.getElementById("inp-upstream-enabled");
+      if (!enabled || !enabled.checked) return null;
+      const pitInvert = optionalNumber("inp-upstream-pit-invert");
+      const grateLevel = optionalNumber("inp-upstream-grate-level");
+      const upstreamInvert = optionalNumber("inp-upstream-pipe-up-invert");
+      const downstreamInvert = optionalNumber("inp-upstream-pipe-down-invert");
+      const crest = optionalNumber("inp-upstream-weir-crest");
+      if (![pitInvert, grateLevel, upstreamInvert, downstreamInvert, crest].every(Number.isFinite)) {
+        alert("Complete all required upstream hydraulic structure levels before running.");
+        throw new Error("Incomplete upstream hydraulic structure");
+      }
+      return {
+        enabled: true,
+        pit: {
+          invert_level_m_ahd: pitInvert,
+          grate_level_m_ahd: grateLevel,
+          inlet_count: parseInt(document.getElementById("inp-upstream-inlet-count").value, 10) || 1,
+          grate_type: document.getElementById("inp-upstream-grate-type").value,
+          junction_loss_coefficient: optionalNumber("inp-upstream-ku"),
+          sag_area_m2: parseFloat(document.getElementById("inp-upstream-sag-area").value) || 0,
+          storage_mode: document.getElementById("inp-upstream-storage-mode").value,
+        },
+        pipe: {
+          diameter_mm: parseFloat(document.getElementById("inp-upstream-pipe-diameter").value),
+          length_m: parseFloat(document.getElementById("inp-upstream-pipe-length").value),
+          upstream_invert_m_ahd: upstreamInvert,
+          downstream_invert_m_ahd: downstreamInvert,
+          roughness_model: document.getElementById("inp-upstream-roughness-model").value,
+          manning_n: parseFloat(document.getElementById("inp-upstream-manning-n").value),
+          colebrook_ks_mm: parseFloat(document.getElementById("inp-upstream-ks").value),
+          allow_reverse_flow: !!document.getElementById("inp-upstream-reverse").checked,
+        },
+        headwall: {
+          configuration: document.getElementById("inp-upstream-headwall").value,
+          entrance_loss_coefficient: optionalNumber("inp-upstream-ke"),
+          exit_loss_coefficient: optionalNumber("inp-upstream-ko"),
+        },
+        overflow_weir: {
+          crest_level_m_ahd: crest,
+          discharge_coefficient: parseFloat(document.getElementById("inp-upstream-cd").value),
+          reference_top_width_m: parseFloat(document.getElementById("inp-upstream-weir-width").value),
+          reference_depth_m: parseFloat(document.getElementById("inp-upstream-weir-href").value),
+          submergence_model: "villemonte",
+        },
+      };
+    }
+
     function addStructure() {
       const typeSelect = document.getElementById("inp-structure-type");
       const type = typeSelect.value;
@@ -1545,7 +1607,7 @@ async function loadTutorialExample() {
       lastSimRequest = {
         ...request, catchments, mound_rise_alpha: 0, initial_depth_m: 0,
         basin_side_infil_enabled: true, basin_use_clogged_layer: false,
-        hydraulic_structures: [], first_flush_calculation: false,
+        hydraulic_structures: [], upstream_structure: null, first_flush_calculation: false,
         project_name: "GAH-3D Basin Engine", scenario_name: "Tutorial example",
       };
       renderResults(result);
@@ -1613,6 +1675,13 @@ async function runSimulation() {
 
   // Collect hydraulic structures (if enabled)
   const hydraulicStructures = getStructuresForRequest();
+  let upstreamStructure = null;
+  try {
+    upstreamStructure = getUpstreamForRequest();
+  } catch (error) {
+    btn.disabled = false;
+    return;
+  }
 
 
   const isShallowGW = false;
@@ -1652,6 +1721,7 @@ async function runSimulation() {
     basin_clogged_thickness_m: parseFloat(document.getElementById("inp-basin-clogged-thickness")?.value || 0.1),
     clogging_mode: document.getElementById("inp-basin-use-clogged").checked && document.getElementById("inp-basin-side-infil").checked ? document.getElementById("inp-clogging-mode").value : "uniform",
     hydraulic_structures: hydraulicStructures,
+    upstream_structure: upstreamStructure,
     use_live_data: true,
     climate_scenario: climate.scenario,
     climate_epoch: climate.epoch,
@@ -1863,6 +1933,10 @@ function renderResults(data) {
   const resultsTbody = document.querySelector("#table-results-summary tbody");
   if (resultsTbody) {
     resultsTbody.innerHTML = "";
+    const upstreamEnabled = !!lastSimRequest?.upstream_structure?.enabled;
+    document.querySelectorAll(".upstream-results").forEach(el => {
+      el.style.display = upstreamEnabled ? "" : "none";
+    });
     if (data.model_runs && data.model_runs.length > 0) {
       const run = data.model_runs[0];
 
@@ -1886,6 +1960,17 @@ function renderResults(data) {
           <td style="color:${summary.spilled ? '#dc2626;font-weight:600' : '#166534'}">${summary.spilled ? 'Yes' : 'No'}</td>
           <td>${spillVol.toFixed(2)}</td>
         `;
+        const upstream = summary.upstream;
+        if (upstream) {
+          tr.innerHTML += `
+            <td>${upstream.peak_pit_level_m_ahd.toFixed(3)}</td>
+            <td>${upstream.max_surcharge_depth_m.toFixed(3)}</td>
+            <td>${upstream.peak_pipe_flow_m3s.toFixed(3)} / ${upstream.peak_pipe_velocity_m_s.toFixed(2)} m/s</td>
+            <td>${upstream.peak_weir_flow_m3s.toFixed(3)}</td>
+            <td>${(100 * upstream.pipe_volume_fraction).toFixed(1)}% / ${(100 * upstream.weir_volume_fraction).toFixed(1)}%</td>
+            <td>${upstream.tailwater_submergence_duration_minutes.toFixed(1)}</td>
+          `;
+        }
         resultsTbody.appendChild(tr);
       };
 
@@ -1980,6 +2065,7 @@ function clearResults(tutorialReset = false) {
 let dashboardChartInstance = null;
 let dashboardSecondaryChartInstance = null;
 let dashboardBalanceChartInstance = null;
+let dashboardUpstreamChartInstance = null;
 let dashboardCloggingChartInstance = null;
 let clogYearDepthChartInstance = null;
 let clogYearDrawdownChartInstance = null;
@@ -2194,6 +2280,7 @@ function initResultsDashboard(data) {
   }
   document.getElementById("dashboard-elevation-note").style.display = "none";
   if (external) {
+      document.getElementById("dashboard-upstream-chart-container").style.display = "none";
       data.external_water_balance.forEach((event, index) => {
           const option = document.createElement("option");
           option.value = String(index);
@@ -2225,6 +2312,57 @@ function initResultsDashboard(data) {
   if (durations.includes(criticalDuration)) durSelect.value = String(criticalDuration);
 
   renderResultsDashboard();
+}
+
+function renderUpstreamCharts(duration, medianPattern) {
+    const container = document.getElementById("dashboard-upstream-chart-container");
+    const canvas = document.getElementById("dashboard-upstream-chart");
+    const series = simulationData?.basin_routing_upstream?.[duration]?.[medianPattern];
+    if (!series || !canvas) {
+        if (container) container.style.display = "none";
+        return;
+    }
+    if (container) container.style.display = "";
+    if (dashboardUpstreamChartInstance) dashboardUpstreamChartInstance.destroy();
+    const dt = series.timestep_minutes || 1;
+    const pipe = series.upstream_pipe_flow_m3s || [];
+    const weir = series.upstream_weir_flow_m3s || [];
+    const hgl = series.upstream_pit_level_m_ahd || [];
+    dashboardUpstreamChartInstance = new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: {
+            datasets: [
+                {
+                    label: "Pipe discharge (m³/s)",
+                    data: pipe.map((q, i) => ({ x: i * dt, y: q })),
+                    borderColor: "#2563eb", borderWidth: 2, pointRadius: 0, yAxisID: "flow",
+                },
+                {
+                    label: "Verge overflow (m³/s)",
+                    data: weir.map((q, i) => ({ x: i * dt, y: q })),
+                    borderColor: "#dc2626", borderWidth: 2, pointRadius: 0, yAxisID: "flow",
+                },
+                {
+                    label: "Peak HGL (m AHD)",
+                    data: hgl.map((z, i) => ({ x: i * dt, y: z })),
+                    borderColor: "#7c3aed", borderWidth: 2, pointRadius: 0, yAxisID: "hgl",
+                },
+            ],
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+                title: { display: true, text: `Upstream split hydrographs — ${duration} min, pattern ${medianPattern}` },
+                legend: { display: true, position: "bottom" },
+            },
+            scales: {
+                x: { type: "linear", ...dayTickOptions(), title: { display: true, text: "Time (minutes)" } },
+                flow: { min: 0, title: { display: true, text: "Pipe / weir flow (m³/s)" } },
+                hgl: { position: "right", title: { display: true, text: "Pit HGL (m AHD)" }, grid: { drawOnChartArea: false } },
+            },
+        },
+    });
 }
 
 function renderResultsDashboard() {
@@ -2432,6 +2570,7 @@ function renderResultsDashboard() {
             }
         });
     }
+    renderUpstreamCharts(dur, medianPattern);
     renderWaterBalance(simulationData.basin_routing_balance?.[dur]?.[medianPattern],
         `Water balance — ${dur} min, highlighted pattern ${medianPattern}`);
 }
@@ -3331,6 +3470,25 @@ function _generateReport() {
                 .filter(([key, value]) => key !== "type" && key !== "name" && value != null)
                 .map(([key, value]) => [structure.name || structure.type, key.replaceAll("_", " "), String(value)]));
         if (rows.length) table(["Structure", "Parameter", "Value"], rows);
+    }
+    if (lastSimRequest.upstream_structure?.enabled) {
+        heading("Upstream hydraulic structure", 11, 5);
+        const u = lastSimRequest.upstream_structure;
+        kv("Pit invert / grate", `${u.pit.invert_level_m_ahd.toFixed(2)} / ${u.pit.grate_level_m_ahd.toFixed(2)} m AHD`);
+        kv("Pit sag storage", `${u.pit.sag_area_m2.toFixed(1)} m² (${u.pit.storage_mode})`);
+        kv("Connecting pipe", `${u.pipe.diameter_mm} mm × ${u.pipe.length_m.toFixed(1)} m`);
+        kv("Pipe inverts", `${u.pipe.upstream_invert_m_ahd.toFixed(2)} to ${u.pipe.downstream_invert_m_ahd.toFixed(2)} m AHD`);
+        kv("Headwall", u.headwall.configuration.replaceAll("_", " "));
+        kv("Parabolic verge", `Crest ${u.overflow_weir.crest_level_m_ahd.toFixed(2)} m AHD, Cd ${u.overflow_weir.discharge_coefficient.toFixed(2)}, W ${u.overflow_weir.reference_top_width_m.toFixed(1)} m at Href ${u.overflow_weir.reference_depth_m.toFixed(2)} m`);
+        if (run0?.depth_summary?.upstream) {
+            const us = run0.depth_summary.upstream;
+            kv("Peak pit HGL", `${us.peak_pit_level_m_ahd.toFixed(3)} m AHD`);
+            kv("Max surcharge", `${us.max_surcharge_depth_m.toFixed(3)} m`);
+            kv("Peak pipe flow / velocity", `${us.peak_pipe_flow_m3s.toFixed(3)} m³/s / ${us.peak_pipe_velocity_m_s.toFixed(2)} m/s`);
+            kv("Peak verge overflow", `${us.peak_weir_flow_m3s.toFixed(3)} m³/s`);
+            kv("Volume split", `${(100 * us.pipe_volume_fraction).toFixed(1)}% pipe / ${(100 * us.weir_volume_fraction).toFixed(1)}% verge`);
+            kv("Tailwater submergence", `${us.tailwater_submergence_duration_minutes.toFixed(1)} min`);
+        }
     }
     // Median depth per duration
     const medianConfig = medianDepthChartConfig(simulationData);

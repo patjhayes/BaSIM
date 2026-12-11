@@ -8,6 +8,7 @@ from typing import Any, Literal, Optional, Sequence
 from .gah_3d_engine import GAH3D_Basin
 from .basin_geometry import StageStorageGeometry
 from .structures import build_structure, compute_structure_outflows
+from .upstream import build_upstream_structure
 from ..models.results import HydrographResult, SoakwellTimeSeries
 
 
@@ -92,6 +93,7 @@ def route_through_basin(
     batter_clogged_thickness_m: Optional[float] = None,
     initial_depth_m: float = 0.0,
     mound_rise_alpha: float = 0.0,
+    upstream_structure: Optional[Any] = None,
 ) -> SoakwellTimeSeries:
     if not math.isfinite(mound_rise_alpha) or mound_rise_alpha < 0:
         raise ValueError("mound_rise_alpha must be finite and nonnegative.")
@@ -194,6 +196,18 @@ def route_through_basin(
         payload["_basin_invert_m_ahd"] = surface_level_m_ahd
         structures.append(build_structure(payload))
 
+    upstream = None
+    if upstream_structure is not None:
+        payload = (
+            upstream_structure.model_dump()
+            if hasattr(upstream_structure, "model_dump")
+            else dict(upstream_structure)
+        )
+        if payload.get("enabled", False):
+            upstream = build_upstream_structure(payload)
+            if upstream is None:
+                raise ValueError("Failed to build upstream hydraulic structure.")
+
     time_minutes: list[float] = []
     cumulative_inflow_m3: list[float] = []
     storage_volume_m3: list[float] = []
@@ -205,6 +219,17 @@ def route_through_basin(
     infiltration_rate_m_per_day: list[float] = []
     structure_outflow_m3: list[float] = []
     cumulative_structure_outflow_m3: list[float] = []
+    upstream_pit_level_m_ahd: list[float] = []
+    upstream_pipe_flow_m3s: list[float] = []
+    upstream_weir_flow_m3s: list[float] = []
+    upstream_pipe_velocity_m_s: list[float] = []
+    upstream_pipe_full_capacity_m3s: list[float] = []
+    upstream_pipe_regime: list[str] = []
+    upstream_sag_storage_m3: list[float] = []
+    upstream_reverse_flow_m3s: list[float] = []
+    upstream_surcharge_depth_m: list[float] = []
+    upstream_tailwater_submergence_m: list[float] = []
+    previous_sag_storage_m3 = 0.0
 
     if starting_depth > 0:
         time_minutes.append(0.0)
@@ -218,6 +243,17 @@ def route_through_basin(
         infiltration_rate_m_per_day.append(0.0)
         structure_outflow_m3.append(0.0)
         cumulative_structure_outflow_m3.append(0.0)
+        if upstream is not None:
+            upstream_pit_level_m_ahd.append(round(surface_level_m_ahd + starting_depth, 4))
+            upstream_pipe_flow_m3s.append(0.0)
+            upstream_weir_flow_m3s.append(0.0)
+            upstream_pipe_velocity_m_s.append(0.0)
+            upstream_pipe_full_capacity_m3s.append(round(upstream.pipe.full_pipe_capacity_m3s(), 6))
+            upstream_pipe_regime.append("initial")
+            upstream_sag_storage_m3.append(round(previous_sag_storage_m3, 6))
+            upstream_reverse_flow_m3s.append(0.0)
+            upstream_surcharge_depth_m.append(0.0)
+            upstream_tailwater_submergence_m.append(0.0)
 
     for step in range(total_steps):
         elapsed_minutes = (step + (1 if starting_depth > 0 else 0)) * hydrograph.timestep_minutes
@@ -233,7 +269,24 @@ def route_through_basin(
         )
 
         base_area = base_length_m * base_width_m
-        available = stored + inflow_volume
+        upstream_result = None
+        basin_inflow_volume = inflow_volume
+        if upstream is not None:
+            tailwater_level = surface_level_m_ahd + depth_before
+            upstream_result = upstream.solve_head(
+                inflow_m3s=inflow_rate,
+                tailwater_level_m_ahd=tailwater_level,
+                dt_s=dt_s,
+                previous_sag_storage_m3=previous_sag_storage_m3,
+            )
+            basin_inflow_volume = (
+                upstream_result.pipe_flow_m3s + upstream_result.weir_flow_m3s
+            ) * dt_s
+            previous_sag_storage_m3 = upstream_result.sag_storage_m3
+
+        available = stored + basin_inflow_volume
+        if available < 0:
+            available = 0.0
         available_depth = (
             (max(0.0, available - equilibrium_storage) if standing_water_mode else available) / base_area
             if base_area > 0 else 0.0
@@ -306,6 +359,17 @@ def route_through_basin(
         cumulative_structure_outflow_m3.append(
             round(cumulative_structure_outflow, 6)
         )
+        if upstream_result is not None:
+            upstream_pit_level_m_ahd.append(round(upstream_result.pit_level_m_ahd, 4))
+            upstream_pipe_flow_m3s.append(round(upstream_result.pipe_flow_m3s, 8))
+            upstream_weir_flow_m3s.append(round(upstream_result.weir_flow_m3s, 8))
+            upstream_pipe_velocity_m_s.append(round(upstream_result.pipe_velocity_m_s, 6))
+            upstream_pipe_full_capacity_m3s.append(round(upstream_result.pipe_full_capacity_m3s, 8))
+            upstream_pipe_regime.append(upstream_result.pipe_regime)
+            upstream_sag_storage_m3.append(round(upstream_result.sag_storage_m3, 6))
+            upstream_reverse_flow_m3s.append(round(upstream_result.reverse_flow_m3s, 8))
+            upstream_surcharge_depth_m.append(round(upstream_result.surcharge_depth_m, 6))
+            upstream_tailwater_submergence_m.append(round(upstream_result.tailwater_submergence_m, 6))
 
         drained = ((stored - equilibrium_storage) < 1e-6 if standing_water_mode else stored < 1e-9)
         if step >= storm_steps and drained:
@@ -373,4 +437,14 @@ def route_through_basin(
         equilibrium_depth_m=equilibrium_depth,
         equilibrium_storage_m3=equilibrium_storage,
         groundwater_connected=depth_to_groundwater_m <= 1e-9,
+        upstream_pit_level_m_ahd=upstream_pit_level_m_ahd,
+        upstream_pipe_flow_m3s=upstream_pipe_flow_m3s,
+        upstream_weir_flow_m3s=upstream_weir_flow_m3s,
+        upstream_pipe_velocity_m_s=upstream_pipe_velocity_m_s,
+        upstream_pipe_full_capacity_m3s=upstream_pipe_full_capacity_m3s,
+        upstream_pipe_regime=upstream_pipe_regime,
+        upstream_sag_storage_m3=upstream_sag_storage_m3,
+        upstream_reverse_flow_m3s=upstream_reverse_flow_m3s,
+        upstream_surcharge_depth_m=upstream_surcharge_depth_m,
+        upstream_tailwater_submergence_m=upstream_tailwater_submergence_m,
     )

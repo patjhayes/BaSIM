@@ -73,6 +73,19 @@ def timeseries_to_dict(timeseries: SoakwellTimeSeries) -> dict:
         "selected_model": timeseries.selected_model,
         "model_selection_reason": timeseries.model_selection_reason,
     }
+    if timeseries.upstream_pit_level_m_ahd:
+        result.update({
+            "upstream_pit_level_m_ahd": timeseries.upstream_pit_level_m_ahd,
+            "upstream_pipe_flow_m3s": timeseries.upstream_pipe_flow_m3s,
+            "upstream_weir_flow_m3s": timeseries.upstream_weir_flow_m3s,
+            "upstream_pipe_velocity_m_s": timeseries.upstream_pipe_velocity_m_s,
+            "upstream_pipe_full_capacity_m3s": timeseries.upstream_pipe_full_capacity_m3s,
+            "upstream_pipe_regime": timeseries.upstream_pipe_regime,
+            "upstream_sag_storage_m3": timeseries.upstream_sag_storage_m3,
+            "upstream_reverse_flow_m3s": timeseries.upstream_reverse_flow_m3s,
+            "upstream_surcharge_depth_m": timeseries.upstream_surcharge_depth_m,
+            "upstream_tailwater_submergence_m": timeseries.upstream_tailwater_submergence_m,
+        })
     if timeseries.initial_storage_m3 > 0 or timeseries.groundwater_connected:
         result.update({
             "initial_storage_m3": timeseries.initial_storage_m3,
@@ -125,6 +138,29 @@ def summarise_timeseries(
         "spilled": spilled,
         "peak_mound_height_m": round(peak_mound, 4),
     }
+    if timeseries.upstream_pit_level_m_ahd:
+        dt_s = timeseries.timestep_minutes * 60.0
+        pipe_volume = sum(max(0.0, flow) for flow in timeseries.upstream_pipe_flow_m3s) * dt_s
+        weir_volume = sum(timeseries.upstream_weir_flow_m3s) * dt_s
+        total_upstream_volume = pipe_volume + weir_volume
+        pipe_fraction = pipe_volume / total_upstream_volume if total_upstream_volume > 0 else 0.0
+        submergence_seconds = sum(
+            dt_s for head in timeseries.upstream_tailwater_submergence_m if head > 1e-6
+        )
+        result["upstream"] = {
+            "peak_pit_level_m_ahd": round(max(timeseries.upstream_pit_level_m_ahd), 4),
+            "max_surcharge_depth_m": round(max(timeseries.upstream_surcharge_depth_m), 4),
+            "peak_pipe_flow_m3s": round(max(timeseries.upstream_pipe_flow_m3s), 6),
+            "peak_pipe_velocity_m_s": round(max(timeseries.upstream_pipe_velocity_m_s), 6),
+            "peak_pipe_capacity_m3s": round(max(timeseries.upstream_pipe_full_capacity_m3s), 6),
+            "peak_weir_flow_m3s": round(max(timeseries.upstream_weir_flow_m3s), 6),
+            "pipe_volume_m3": round(pipe_volume, 3),
+            "weir_volume_m3": round(max(0.0, weir_volume), 3),
+            "pipe_volume_fraction": round(pipe_fraction, 4),
+            "weir_volume_fraction": round(1.0 - pipe_fraction, 4),
+            "tailwater_submergence_duration_minutes": round(submergence_seconds / 60.0, 2),
+            "peak_reverse_flow_m3s": round(max(timeseries.upstream_reverse_flow_m3s), 6),
+        }
     if timeseries.initial_storage_m3 > 0 or timeseries.groundwater_connected:
         result["reached_equilibrium"] = bool(
             timeseries.storage_volume_m3

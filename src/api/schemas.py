@@ -7,6 +7,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 from src.soakhydro.application.geometry import BasinGeometryRequest
 from src.soakhydro.application.clogging_options import CloggingOptions
+from src.soakhydro.application.upstream_options import UpstreamStructureOptions
 
 
 class CatchmentInput(BaseModel):
@@ -91,6 +92,7 @@ class DesignAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     basin_side_infil_enabled: bool = True
     use_live_data: bool = False
     hydraulic_structures: list[HydraulicStructureInput] = Field(default_factory=list)
+    upstream_structure: Optional[UpstreamStructureOptions] = None
     climate_scenario: Optional[str] = None
     climate_epoch: Optional[int] = Field(None, ge=2030, le=2100)
     external_hydrographs: list[ExternalHydrographInput] = Field(default_factory=list, max_length=20)
@@ -123,6 +125,7 @@ class CloggingAnalysisRequest(BasinGeometryRequest, CloggingOptions):
     climate_scenario: Optional[str] = None
     climate_epoch: Optional[int] = Field(None, ge=2030, le=2100)
     external_hydrographs: list[ExternalHydrographInput] = Field(default_factory=list, max_length=20)
+    upstream_structure: Optional[UpstreamStructureOptions] = None
 
 
 class JobSubmissionResponse(BaseModel):

@@ -15,6 +15,7 @@ from .common import (
 )
 from .geometry import BasinGeometryRequest, geometry_result
 from .clogging_options import CloggingOptions
+from .upstream_options import UpstreamStructureOptions
 from ..climate_change import apply_climate_change_factors
 from ..external_hydrographs import hydrograph_result_from_external
 from ..hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
@@ -73,6 +74,7 @@ class DesignRequest(BasinGeometryRequest, CloggingOptions):
     basin_side_infil_enabled: bool = True
     use_live_data: bool = False
     hydraulic_structures: list[HydraulicStructureInput] = Field(default_factory=list)
+    upstream_structure: Optional[UpstreamStructureOptions] = None
     climate_scenario: Optional[str] = None
     climate_epoch: Optional[int] = Field(None, ge=2030, le=2100)
     external_hydrographs: list[dict[str, Any]] = Field(default_factory=list)
@@ -300,6 +302,7 @@ def run_design_analysis(
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
             mound_rise_alpha=request.mound_rise_alpha,
+            upstream_structure=request.upstream_structure,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -399,6 +402,7 @@ def run_design_analysis(
     dashboard_infiltration = {}
     dashboard_cumulative_infiltration = {}
     dashboard_balance = {}
+    dashboard_upstream = {}
     for duration, routed in routed_by_duration.items():
         if not routed:
             continue
@@ -408,6 +412,7 @@ def run_design_analysis(
         dashboard_infiltration[duration] = {}
         dashboard_cumulative_infiltration[duration] = {}
         dashboard_balance[duration] = {}
+        dashboard_upstream[duration] = {}
         for _, hydrograph, timeseries in routed:
             rank = hydrograph.pattern_rank
             dashboard_depths[duration][rank] = timeseries.depth_m
@@ -419,6 +424,8 @@ def run_design_analysis(
                 timeseries.cumulative_infiltration_m3
             )
             dashboard_balance[duration][rank] = _water_balance_series(hydrograph, timeseries)
+            if timeseries.upstream_pit_level_m_ahd:
+                dashboard_upstream[duration][rank] = timeseries_to_dict(timeseries)
 
     warnings = []
     if model_runs and model_runs[0]["drawdown_summary"].get("reached_equilibrium") is False:
@@ -494,6 +501,8 @@ def run_design_analysis(
     }
     if geometry is not None:
         result["basin_geometry"].update(geometry_result(geometry))
+    if request.upstream_structure is not None and request.upstream_structure.enabled:
+        result["basin_routing_upstream"] = dashboard_upstream
     if request.clogging_mode != "uniform" and request.basin_use_clogged_layer:
         result["basin_geometry"].update({
             "clogging_mode": request.clogging_mode,
@@ -569,6 +578,7 @@ def _run_external_design(
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
             mound_rise_alpha=request.mound_rise_alpha,
+            upstream_structure=request.upstream_structure,
         )
         routed.append((external, hydrograph, timeseries))
         _emit(

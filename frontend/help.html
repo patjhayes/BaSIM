@@ -485,6 +485,11 @@ $$Q = \min\!\big(C_w\,P\,H^{3/2},\; C_o\,A_{\text{open}}\sqrt{2gH}\big)$$
 
 <p>All structures appear in the <strong>Design Preview</strong> section and plan at their set levels (<a href="#outputs">&sect;17</a>), and their discharge is deducted from surface storage during routing.</p>
 
+<h3>13.4 Coupled upstream hydraulic structure</h3>
+<div class="param"><strong>Input (optional):</strong> an upstream pit/sag, one connecting pipe with a HY-8-style headwall, and one parabolic road-verge overflow weir.</div>
+<p>The catchment inflow hydrograph first approaches the upstream pit. At each timestep BaSIM solves the pit head level against the pipe and verge discharges, using the live basin tailwater. The pipe and weir split hydrographs enter the basin. Optional dynamic sag storage uses <code>10 m²</code> by default; zero sag area or quasi-steady storage removes the transient sag term.</p>
+<p>The pipe uses Manning's n or an optional Colebrook-White roughness, inlet/outlet control, full-pipe/open-channel checks, and directional headwall loss coefficients. The forward exit uses <code>K_o</code>; reverse flow uses <code>K_e</code>. Reverse flow is disabled or enabled by the user toggle. The parabolic verge discharge is integrated to <code>Q = C_d (3π/16) W / √H_ref · H²</code>, with Villemonte submergence reduction when the basin level rises above the crest.</p>
+
 <!-- =================================================================== -->
 <h2 id="climate">14. Climate Change Factors</h2>
 <div class="param"><strong>Inputs:</strong> <code>climate_scenario</code> (SSP1-2.6 &hellip; SSP5-8.5, or Historical), <code>climate_epoch</code> (2030&ndash;2100).</div>

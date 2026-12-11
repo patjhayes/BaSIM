@@ -161,6 +161,26 @@ describe("regional map layers", () => {
   });
 });
 
+describe("upstream hydraulic structure", () => {
+  it("submits an enabled coupled upstream structure and sends null when disabled", async () => {
+    await user.click(el("inp-upstream-enabled"));
+    setValue("inp-upstream-pit-invert", 10.0);
+    setValue("inp-upstream-grate-level", 10.5);
+    setValue("inp-upstream-pipe-diameter", 450);
+    setValue("inp-upstream-pipe-length", 15);
+    setValue("inp-upstream-pipe-up-invert", 10.0);
+    setValue("inp-upstream-pipe-down-invert", 9.85);
+    setValue("inp-upstream-weir-crest", 10.45);
+    const body = await run();
+    expect(body.upstream_structure).toMatchObject({
+      enabled: true,
+      pit: { invert_level_m_ahd: 10.0, grate_level_m_ahd: 10.5, inlet_count: 1 },
+      pipe: { diameter_mm: 450, length_m: 15, allow_reverse_flow: true },
+      overflow_weir: { crest_level_m_ahd: 10.45 },
+    });
+  });
+});
+
 describe("primary clogging", () => {
   it("sends a clean run even when maintenance values exist", async () => {
     setValue("inp-clog-k", 0.02);

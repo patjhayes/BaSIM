@@ -15,6 +15,7 @@ from .common import (
 )
 from .geometry import BasinGeometryRequest
 from .clogging_options import CloggingOptions
+from .upstream_options import UpstreamStructureOptions
 from ..external_hydrographs import hydrograph_result_from_external
 from ..config import DEFAULT_DURATIONS_MIN
 from ..hydraulics.routing import basin_storage_m3_at_depth, route_through_basin
@@ -51,6 +52,7 @@ class CloggingRequest(BasinGeometryRequest, CloggingOptions):
     climate_scenario: Optional[str] = None
     climate_epoch: Optional[int] = None
     external_hydrographs: list[dict[str, Any]] = Field(default_factory=list)
+    upstream_structure: Optional[UpstreamStructureOptions] = None
 
 
 def prepare_clogging_analysis(
@@ -178,6 +180,7 @@ def route_clogging_year(
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
             mound_rise_alpha=request.mound_rise_alpha,
+            upstream_structure=request.upstream_structure,
         )
         peak_depth = max(timeseries.depth_m) if timeseries.depth_m else 0.0
         routed_by_duration.setdefault(hydrograph.duration_minutes, []).append(
@@ -277,6 +280,7 @@ def _route_external_clogging_year(
             batter_clogged_thickness_m=request.batter_clogged_thickness_m,
             initial_depth_m=request.initial_depth_m,
             mound_rise_alpha=request.mound_rise_alpha,
+            upstream_structure=request.upstream_structure,
         )
         routed.append((external, hydrograph, timeseries))
 

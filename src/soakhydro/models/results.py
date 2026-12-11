@@ -95,6 +95,16 @@ class SoakwellTimeSeries:
     equilibrium_depth_m: float = 0.0
     equilibrium_storage_m3: float = 0.0
     groundwater_connected: bool = False
+    upstream_pit_level_m_ahd: List[float] = field(default_factory=list)
+    upstream_pipe_flow_m3s: List[float] = field(default_factory=list)
+    upstream_weir_flow_m3s: List[float] = field(default_factory=list)
+    upstream_pipe_velocity_m_s: List[float] = field(default_factory=list)
+    upstream_pipe_full_capacity_m3s: List[float] = field(default_factory=list)
+    upstream_pipe_regime: List[str] = field(default_factory=list)
+    upstream_sag_storage_m3: List[float] = field(default_factory=list)
+    upstream_reverse_flow_m3s: List[float] = field(default_factory=list)
+    upstream_surcharge_depth_m: List[float] = field(default_factory=list)
+    upstream_tailwater_submergence_m: List[float] = field(default_factory=list)
 
 
 @dataclass(slots=True)

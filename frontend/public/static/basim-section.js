@@ -43,6 +43,7 @@ let _sec2dInitialised = false;
 let _sec2dDesignMode = true;
 let _sec2dPeakDepth = 0.0;   // peak ponded depth above invert (m)
 let _sec2dPeakMound = 0.0;   // peak mound height above GWL (m)
+let _sec2dPeakPitLevel = null;
 
 // ── Input helpers ────────────────────────────────────────────────────────
 function _s2num(id, fallback) {
@@ -75,6 +76,20 @@ function _getStructures() {
     return window._getBasimStructures() || [];
   }
   return [];
+}
+
+function _getUpstreamStructure() {
+  const enabled = document.getElementById("inp-upstream-enabled");
+  if (!enabled || !enabled.checked) return null;
+  return {
+    pitInvert: _s2num("inp-upstream-pit-invert", 10.0),
+    grateLevel: _s2num("inp-upstream-grate-level", 10.5),
+    pipeUpInvert: _s2num("inp-upstream-pipe-up-invert", 10.0),
+    pipeDownInvert: _s2num("inp-upstream-pipe-down-invert", 9.85),
+    pipeDiameter: _s2num("inp-upstream-pipe-diameter", 450) / 1000,
+    headwall: document.getElementById("inp-upstream-headwall")?.value || "square_edge_headwall",
+    crest: _s2num("inp-upstream-weir-crest", 10.45),
+  };
 }
 
 // ── Canvas setup (DPR-aware) ──────────────────────────────────────────────
@@ -235,6 +250,7 @@ function _drawSection() {
 
   // Structures
   _drawSectionStructures(ctx, T, g);
+  _drawUpstreamSection(ctx, T, g);
 
   // Level annotations (right-hand gutter)
   ctx.font = "10px Inter, sans-serif";
@@ -298,6 +314,59 @@ function _levelLabel(ctx, T, w, ahd, text, color) {
   ctx.moveTo(w - 52, py);
   ctx.lineTo(w - 46, py);
   ctx.stroke();
+}
+
+function _drawUpstreamSection(ctx, T, g) {
+  const u = _getUpstreamStructure();
+  if (!u) return;
+  const pitCx = -g.topLength / 2 - 1.25;
+  const pitW = 1.0;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(55,65,81,0.35)";
+  ctx.strokeStyle = SEC_PIT;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(T.x(pitCx - pitW / 2), T.y(u.grateLevel),
+    pitW * T.sx, T.y(u.pitInvert) - T.y(u.grateLevel));
+  ctx.strokeRect(T.x(pitCx - pitW / 2), T.y(u.grateLevel),
+    pitW * T.sx, T.y(u.pitInvert) - T.y(u.grateLevel));
+
+  ctx.strokeStyle = SEC_CULVERT;
+  ctx.lineWidth = Math.max(3, u.pipeDiameter * T.sy);
+  ctx.beginPath();
+  ctx.moveTo(T.x(pitCx), T.y((u.pipeUpInvert + u.pipeDiameter / 2)));
+  ctx.lineTo(T.x(-g.baseLength / 2), T.y((u.pipeDownInvert + u.pipeDiameter / 2)));
+  ctx.stroke();
+
+  ctx.strokeStyle = SEC_WEIR;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath();
+  ctx.moveTo(T.x(pitCx + pitW), T.y(u.crest));
+  ctx.lineTo(T.x(g.baseLength / 2), T.y(u.crest));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = SEC_INK;
+  ctx.font = "9px Inter, sans-serif";
+  ctx.fillText(`Pit invert ${u.pitInvert.toFixed(2)} m AHD`, T.x(pitCx - pitW), T.y(u.pitInvert) - 4);
+  ctx.fillText(`Grate ${u.grateLevel.toFixed(2)} m AHD`, T.x(pitCx - pitW), T.y(u.grateLevel) - 5);
+  ctx.fillText(`Verge crest ${u.crest.toFixed(2)} m AHD`, T.x(g.baseLength / 2 + 0.15), T.y(u.crest) - 4);
+
+  if (_sec2dPeakPitLevel !== null) {
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.moveTo(T.x(pitCx - 1), T.y(_sec2dPeakPitLevel));
+    ctx.lineTo(T.x(g.baseLength / 2), T.y(_sec2dPeakPitLevel));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#dc2626";
+    ctx.fillText(`Peak HGL ${_sec2dPeakPitLevel.toFixed(2)} m AHD`,
+      T.x(pitCx - 1), T.y(_sec2dPeakPitLevel) - 4);
+  }
+  ctx.restore();
 }
 
 function _drawSectionStructures(ctx, T, g) {
@@ -662,6 +731,24 @@ function _drawPlanOutline(ctx, w, g, T, halfTopL, halfTopW, pad) {
 
 function _drawPlanStructures(ctx, T, g) {
   const structures = _getStructures();
+  const upstream = _getUpstreamStructure();
+  if (upstream) {
+    const pitCx = -g.baseLength / 2 - 1.25;
+    ctx.fillStyle = SEC_PIT;
+    ctx.fillRect(T.x(pitCx - 0.5), T.y(0.5), 1.0 * T.sx, 1.0 * T.sy);
+    ctx.strokeStyle = SEC_CULVERT;
+    ctx.lineWidth = Math.max(3, upstream.pipeDiameter * T.sy);
+    ctx.beginPath();
+    ctx.moveTo(T.x(pitCx), T.y(0));
+    ctx.lineTo(T.x(g.baseLength / 2), T.y(0));
+    ctx.stroke();
+    ctx.strokeStyle = SEC_WEIR;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(T.x(g.baseLength / 2), T.y(-1));
+    ctx.lineTo(T.x(g.baseLength / 2), T.y(1));
+    ctx.stroke();
+  }
   if (!structures.length) return;
   const xEdge = g.baseLength / 2;
 
@@ -726,6 +813,7 @@ function setDesign2D() {
   _sec2dDesignMode = true;
   _sec2dPeakDepth = 0.0;
   _sec2dPeakMound = 0.0;
+  _sec2dPeakPitLevel = null;
   updateSceneFromInputs();
 }
 
@@ -735,6 +823,7 @@ function renderResults2D(data) {
     if (runs.length && runs[0].depth_summary) {
       _sec2dPeakDepth = runs[0].depth_summary.peak_depth_m || 0.0;
       _sec2dPeakMound = runs[0].depth_summary.peak_mound_height_m || 0.0;
+      _sec2dPeakPitLevel = runs[0].depth_summary?.upstream?.peak_pit_level_m_ahd ?? null;
       _sec2dDesignMode = false;
     }
   } catch (e) {
@@ -747,6 +836,9 @@ function attach2DInputListeners() {
   const ids = [
     "inp-basin-length", "inp-basin-width", "inp-basin-side-slope",
     "inp-basin-depth", "inp-surface-lvl", "inp-design-gwl", "inp-base-aquifer-lvl",
+    "inp-upstream-enabled", "inp-upstream-pit-invert", "inp-upstream-grate-level",
+    "inp-upstream-pipe-up-invert", "inp-upstream-pipe-down-invert",
+    "inp-upstream-pipe-diameter", "inp-upstream-weir-crest",
   ];
   ids.forEach((id) => {
     const el = document.getElementById(id);
