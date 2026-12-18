@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from .auth_utils import get_current_user, supabase_admin
 
 
-EULA_VERSION = "2026-09-02-placeholder"
+EULA_VERSION = "2026-12-18"
 router = APIRouter(prefix="/api/legal", tags=["legal"])
 
 

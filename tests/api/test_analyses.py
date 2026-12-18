@@ -59,7 +59,7 @@ def set_current_time(monkeypatch, now: datetime) -> None:
         (datetime(2026, 12, 31, 16, 0, tzinfo=timezone.utc), "user@example.com", False),
         (analyses.FREE_ACCESS_END - timedelta(microseconds=1), "user@example.com", True),
         (analyses.FREE_ACCESS_END, "user@example.com", False),
-        (analyses.FREE_ACCESS_END, "engineer@agency.gov.au", True),
+        (analyses.FREE_ACCESS_END, "engineer@agency.gov.au", False),
         (analyses.FREE_ACCESS_END, "engineer@innealta.com.au", True),
     ],
 )
@@ -89,10 +89,12 @@ def test_temporary_free_access_bypasses_billing_for_commercial_user(monkeypatch)
 
 
 def test_free_tier_job_bypasses_billing(monkeypatch) -> None:
+    set_current_time(monkeypatch, analyses.FREE_ACCESS_END)
     store = SubmissionStore()
     debit = Mock()
     send_task = Mock()
     monkeypatch.setattr(analyses, "debit_analysis_credit", debit)
+    monkeypatch.setattr(analyses, "verified_corporate_domain", Mock(return_value="agency.gov.au"))
     monkeypatch.setattr(analyses.celery_app, "send_task", send_task)
 
     response = analyses.submit_analysis_job(
@@ -118,6 +120,7 @@ def test_commercial_job_debits_one_credit(monkeypatch) -> None:
     store = SubmissionStore()
     debit = Mock(return_value=9)
     monkeypatch.setattr(analyses, "debit_analysis_credit", debit)
+    monkeypatch.setattr(analyses, "has_organisation_access", Mock(return_value=False))
     monkeypatch.setattr(analyses.celery_app, "send_task", Mock())
 
     response = analyses.submit_analysis_job(
@@ -147,6 +150,7 @@ def test_enqueue_failure_marks_failed_and_refunds(monkeypatch) -> None:
     store = SubmissionStore()
     refund = Mock(return_value=10)
     monkeypatch.setattr(analyses, "debit_analysis_credit", Mock(return_value=9))
+    monkeypatch.setattr(analyses, "has_organisation_access", Mock(return_value=False))
     monkeypatch.setattr(analyses, "refund_analysis_credit", refund)
     monkeypatch.setattr(
         analyses.celery_app,
@@ -175,6 +179,38 @@ def test_enqueue_failure_marks_failed_and_refunds(monkeypatch) -> None:
         "user-3",
         store.created["job_id"],
     )
+
+
+def test_organisation_subscription_bypasses_credit_debit(monkeypatch):
+    set_current_time(monkeypatch, analyses.FREE_ACCESS_END)
+    store = SubmissionStore()
+    debit = Mock()
+    monkeypatch.setattr(analyses, "debit_analysis_credit", debit)
+    monkeypatch.setattr(analyses, "has_organisation_access", Mock(return_value=True))
+    monkeypatch.setattr(analyses.celery_app, "send_task", Mock())
+    response = analyses.submit_analysis_job(
+        analysis_type="design", payload={}, project_code=None,
+        user={"id": "colleague", "email": "colleague@company.com.au"}, store=store,
+    )
+    assert response.cost == 0
+    debit.assert_not_called()
+
+
+def test_government_email_must_be_verified_after_beta(monkeypatch):
+    set_current_time(monkeypatch, analyses.FREE_ACCESS_END)
+    monkeypatch.setattr(
+        analyses, "verified_corporate_domain",
+        Mock(side_effect=HTTPException(status_code=403, detail="Email not verified")),
+    )
+    debit = Mock()
+    monkeypatch.setattr(analyses, "debit_analysis_credit", debit)
+    with pytest.raises(HTTPException) as error:
+        analyses.submit_analysis_job(
+            analysis_type="design", payload={}, project_code=None,
+            user={"id": "user-1", "email": "user@agency.gov.au"}, store=SubmissionStore(),
+        )
+    assert error.value.status_code == 403
+    debit.assert_not_called()
 
 
 def test_stage_storage_submission_validates_before_dispatch(monkeypatch):

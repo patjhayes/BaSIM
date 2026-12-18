@@ -10,7 +10,7 @@ from src.api.main import HealthCheckAccessLogFilter, app
 def test_eula_accept_path_is_registered_and_requires_authentication():
     response = TestClient(app).post(
         "/api/legal/eula/accept",
-        json={"version": "2026-09-02-placeholder"},
+        json={"version": "2026-12-18"},
     )
     assert response.status_code == 401
 
@@ -35,10 +35,10 @@ def test_eula_accept_succeeds_at_frontend_path(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: {"id": "test-user"})
     response = TestClient(app).post(
         "/api/legal/eula/accept",
-        json={"version": "2026-09-02-placeholder"},
+        json={"version": "2026-12-18"},
     )
     assert response.status_code == 200
-    assert response.json() == {"eula_version": "2026-09-02-placeholder", "accepted": True}
+    assert response.json() == {"eula_version": "2026-12-18", "accepted": True}
 
 
 def test_robots_txt_disallows_api_crawling():

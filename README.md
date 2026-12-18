@@ -144,8 +144,26 @@ commit and fixture regeneration command.
 and Redis. Configure all `sync: false` environment variables in Render before
 deployment and apply the database migrations first. Configure the Stripe
 webhook endpoint as `/api/billing/webhook/stripe`, subscribe it to
-`checkout.session.completed`, and set its signing secret as
-`STRIPE_WEBHOOK_SECRET` on the backend service.
+`checkout.session.completed` and `invoice.paid`, and set its signing secret as
+`STRIPE_WEBHOOK_SECRET` on the backend service. Configure
+`BASIM_ADMIN_VERIFICATION_WEBHOOK_URL` as an HTTPS endpoint controlled by the
+administrator. On the first paid subscription for a corporate domain, it
+receives a JSON POST containing `domain`, `user_email` and `tier`. The endpoint
+must return a successful HTTP status; Stripe retries failed deliveries. Alerts
+are at-least-once, so the receiver should deduplicate by domain.
+
+Apply `005_organisation_billing.sql` before deploying these changes.
+The migration moves existing `proton.me` profiles into individual personal
+workspaces. Projects previously owned by the shared `proton.me` company are
+not reassigned automatically; an administrator must verify each project's
+owner and reassign it to the correct personal workspace.
+Organisation subscriptions require confirmed work email addresses and active,
+paid Stripe subscriptions. Invoice subscriptions use seven-day payment terms
+and become available only after Stripe reports payment. Enable invoice emails in
+Stripe; manage cancellations and invoice issues in Stripe. Existing accepted
+terms must be accepted again for the revised EULA. The old credit package IDs
+remain recognised for already-open Stripe Checkout sessions, but cannot be
+used to start new purchases.
 
 Live ARR Data Hub access retains the vendored GAH cache and local fallback
 behavior. A production-approved live feed or provisioned dataset remains a

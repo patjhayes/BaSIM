@@ -80,9 +80,9 @@
         <input type="text" id="inp-scenario-name" value="Scenario 1" maxlength="120" autocomplete="off" />
       </div>
       <div class="field">
-        <label>Project Code <span class="info-bubble" title="All authenticated users receive free simulations from 18 November 2026, 10:54 until 1 January 2027, 00:00 (UTC+8). Outside this period, commercial submissions use one project credit; .gov.au and Innealta accounts have unlimited free access.">&#9432;</span></label>
+        <label>Project Code <span class="info-bubble" title="All authenticated users receive free simulations until 1 January 2027, 00:00 (UTC+8). After beta, organisation subscribers, .gov.au and Innealta accounts receive unlimited access; other commercial submissions use one project credit.">&#9432;</span></label>
         <input type="text" id="inp-project-code" placeholder="e.g. PRJ-2026-001" maxlength="80" autocomplete="off" />
-        <p style="font-size:.75rem;color:var(--muted);margin:.35rem 0 0">Free for beta testing until 1 January 2027 (UTC+8). <a href="/product.html">Pricing and eligibility</a></p>
+        <p style="font-size:.75rem;color:var(--muted);margin:.35rem 0 0"><span data-beta-notice hidden>Free for beta testing until 1 January 2027, 00:00 (UTC+8). </span><a href="/product.html">Pricing and eligibility</a></p>
       </div>
     </div>
 
@@ -825,7 +825,8 @@
   </div>
 </div>
 
-<script src="/static/app.js?v=48"></script>
+<script src="/static/beta-notice.js"></script>
+<script src="/static/app.js?v=49"></script>
 <script src="/static/tutorial.js"></script>
 </body>
 </html>

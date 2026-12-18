@@ -21,6 +21,7 @@ from src.billing.credits import (
     normalize_project_code,
     refund_analysis_credit,
 )
+from src.billing.organisation import has_organisation_access, verified_corporate_domain
 from src.jobs.store import JobStore, get_job_store
 from src.soakhydro.external_hydrographs import parse_external_hydrograph
 from src.worker.celery_app import celery_app
@@ -43,9 +44,7 @@ def _is_free_tier(email: str) -> bool:
     if FREE_ACCESS_START <= datetime.now(timezone.utc) < FREE_ACCESS_END:
         return True
     normalized = email.strip().lower()
-    return normalized.endswith(".gov.au") or normalized.endswith(
-        "@innealta.com.au"
-    )
+    return normalized.endswith("@innealta.com.au")
 
 
 def _billing_error(exc: Exception) -> HTTPException:
@@ -126,6 +125,10 @@ def submit_analysis_job(
     user_id = str(user["id"])
     email = str(user.get("email") or "")
     free_tier = _is_free_tier(email)
+    if not free_tier and email.strip().lower().endswith(".gov.au"):
+        verified_corporate_domain(user)
+        free_tier = True
+    free_tier = free_tier or has_organisation_access(user)
     cost = 0 if free_tier else 1
     charged = False
 

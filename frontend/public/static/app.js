@@ -18,7 +18,7 @@
     // The dashboard and its soil/data endpoints require a valid Supabase session.
     const SUPABASE_URL = configuredValue(APP_CONFIG.supabaseUrl);
     const SUPABASE_ANON_KEY = configuredValue(APP_CONFIG.supabaseAnonKey);
-    const EULA_VERSION = "2026-09-02-placeholder";
+    const EULA_VERSION = "2026-12-18";
     let supabaseClient = null;
     try {
       if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {

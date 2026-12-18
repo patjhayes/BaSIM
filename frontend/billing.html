@@ -41,8 +41,20 @@
   </header>
   <main class="billing-shell">
     <section class="billing-panel">
-      <h2>Project Credits</h2>
-      <p>All authenticated users receive free design and clogging simulations for beta testing from 18 November 2026, 10:54 until 1 January 2027, 00:00 (UTC+8). Outside this period, each commercial submission uses one project credit; authenticated <code>.gov.au</code> and Innealta accounts have unlimited free simulations.</p>
+      <h2>Billing options</h2>
+      <p data-beta-notice hidden>All authenticated users receive free design and clogging simulations for beta testing until 1 January 2027, 00:00 (UTC+8).</p>
+      <p>Authenticated <code>.gov.au</code> and Innealta accounts have unlimited free simulations. <a href="/product.html">View pricing and eligibility</a>.</p>
+      <p>Pricing is shown in Australian dollars. Tax treatment will be confirmed at checkout.</p>
+      <div class="packages" role="radiogroup" aria-label="Billing option">
+        <label class="package"><input type="radio" name="package" value="project_pack" checked /><strong>Project Credit Pack: $100 AUD</strong><span>One-off payment for 1,000 project simulations.</span></label>
+        <label class="package"><input type="radio" name="package" value="boutique_year" /><strong>Boutique / Solo: $250 AUD / year</strong><span>1 to 15 AU staff; card billing.</span></label>
+        <label class="package"><input type="radio" name="package" value="boutique_month" /><strong>Boutique / Solo: $25 AUD / month</strong><span>1 to 15 AU staff; card billing.</span></label>
+        <label class="package"><input type="radio" name="package" value="mid_card" /><strong>Mid-Tier: $990 AUD / year</strong><span>16 to 100 AU staff; card billing.</span></label>
+        <label class="package"><input type="radio" name="package" value="mid_invoice" /><strong>Mid-Tier: $990 AUD / year</strong><span>16 to 100 AU staff; annual invoice.</span></label>
+        <label class="package"><input type="radio" name="package" value="enterprise" /><strong>Enterprise: $2,500 AUD / year</strong><span>101+ AU staff; PO / annual invoice and priority support.</span></label>
+      </div>
+      <p>Organisation plans provide unlimited simulations for verified colleagues on your corporate email domain. Personal email users can purchase the Project Credit Pack instead. Invoices are due in seven days; access starts after payment.</p>
+      <div id="project-fields">
       <div class="billing-actions">
         <div class="field">
           <label for="project-code">Project Code</label>
@@ -54,22 +66,13 @@
         <span>Available credits</span>
         <strong id="balance-value">0</strong>
       </div>
-      <div class="packages" role="radiogroup" aria-label="Credit package">
-        <label class="package">
-          <input type="radio" name="package" value="starter" checked />
-          <strong>$10 AUD</strong>
-          <span>1,000 simulations</span>
-        </label>
-        <label class="package">
-          <input type="radio" name="package" value="standard" />
-          <strong>$100 AUD</strong>
-          <span>10,000 simulations</span>
-        </label>
       </div>
+      <div class="field" id="po-field" hidden><label for="purchase-order">Purchase order number (required for Enterprise)</label><input id="purchase-order" type="text" maxlength="100" /></div>
       <button class="btn btn-primary" id="buy-credits" type="button" disabled>Buy Project Credits</button>
       <div class="billing-message" id="message" role="status"></div>
     </section>
   </main>
+  <script src="/static/beta-notice.js"></script>
   <script>
     const config = window.BASIM_CONFIG || {};
     const value = (candidate) => candidate && !String(candidate).startsWith("%VITE_") ? String(candidate) : "";
@@ -80,6 +83,9 @@
     const balance = document.getElementById("balance");
     const balanceValue = document.getElementById("balance-value");
     const buyButton = document.getElementById("buy-credits");
+    const projectFields = document.getElementById("project-fields");
+    const poField = document.getElementById("po-field");
+    let requestId = crypto.randomUUID();
 
     function selectedPackage() {
       return document.querySelector('input[name="package"]:checked').value;
@@ -124,10 +130,25 @@
       message.textContent = "Opening secure checkout...";
       try {
         const packageName = selectedPackage();
-        const response = await fetch(`${apiBase}/api/billing/checkout/${encodeURIComponent(projectCode)}?package=${encodeURIComponent(packageName)}`, { method: "POST", headers: await headers() });
+        const isCreditPack = packageName === "project_pack";
+        const selection = {
+          tier: packageName.startsWith("mid_") ? "mid_tier" : packageName,
+          billing: packageName === "mid_invoice" || packageName === "enterprise" ? "invoice" : "card",
+          request_id: requestId,
+          purchase_order: document.getElementById("purchase-order").value.trim()
+        };
+        const response = await fetch(isCreditPack
+          ? `${apiBase}/api/billing/checkout/${encodeURIComponent(projectCode)}?package=project_pack`
+          : `${apiBase}/api/billing/organisation/checkout`, {
+          method: "POST",
+          headers: { ...(await headers()), ...(!isCreditPack ? { "Content-Type": "application/json" } : {}) },
+          ...(!isCreditPack ? { body: JSON.stringify(selection) } : {})
+        });
         const body = await response.json();
         if (!response.ok) throw new Error(body.detail || "Unable to create checkout");
-        window.location.href = body.payment_url;
+        if (body.payment_url) window.location.href = body.payment_url;
+        else if (body.status === "invoice_pending") message.textContent = "Your invoice will be emailed to you. Organisation access begins after payment.";
+        else throw new Error("Unexpected billing response");
       } catch (error) {
         message.textContent = error.message;
         buyButton.disabled = false;
@@ -136,11 +157,22 @@
 
     document.getElementById("check-balance").addEventListener("click", checkBalance);
     buyButton.addEventListener("click", buyCredits);
+    document.querySelectorAll('input[name="package"]').forEach((input) => input.addEventListener("change", () => {
+      const pack = selectedPackage() === "project_pack";
+      projectFields.hidden = !pack;
+      poField.hidden = selectedPackage() !== "enterprise";
+      buyButton.disabled = pack;
+      buyButton.textContent = pack ? "Buy Project Credits" : "Continue";
+      message.textContent = "";
+      requestId = crypto.randomUUID();
+    }));
+    document.getElementById("purchase-order").addEventListener("input", () => { requestId = crypto.randomUUID(); });
+    projectInput.addEventListener("input", () => { if (selectedPackage() === "project_pack") buyButton.disabled = true; });
     const query = new URLSearchParams(window.location.search);
     const returnedProjectCode = query.get("project_code");
     if (returnedProjectCode) projectInput.value = returnedProjectCode;
     if (query.get("checkout") === "success") {
-      message.textContent = "Payment received. Credits may take a few seconds to appear.";
+      message.textContent = returnedProjectCode ? "Payment received. Credits may take a few seconds to appear." : "Payment received. Organisation access may take a few seconds to activate.";
       if (returnedProjectCode) checkBalance();
     } else if (query.get("checkout") === "cancelled") {
       message.textContent = "Checkout was cancelled. No charge was made.";
